@@ -1,0 +1,67 @@
+import { patternError } from '../../../lib/documentNaming';
+import type { DocumentFolder } from '../../../lib/documentStore';
+
+export const DEFAULT_FOLDER_COLOR = '#527a31';
+
+/** Editable fields of the folder dialog. Where the folder belongs is tracked by the page. */
+export interface FolderDraft {
+  name: string;
+  color: string;
+  link: string;
+  pattern: string;
+  types: string[];
+}
+
+export const emptyFolderDraft: FolderDraft = { name: '', color: DEFAULT_FOLDER_COLOR, link: '', pattern: '', types: [] };
+
+export const draftFromFolder = (folder: DocumentFolder): FolderDraft => ({
+  name: folder.name,
+  color: folder.color,
+  link: folder.driveLink,
+  pattern: folder.namingPattern ?? '',
+  types: folder.acceptedTypes ?? [],
+});
+
+export type FolderNotice = { folderId: string; text: string; type: 'success' | 'error' };
+
+/** Extracts the folder ID from a Google Drive folder URL, or returns '' when the URL is not one. */
+export function driveFolderId(link: string) {
+  try {
+    const url = new URL(link);
+    if (url.protocol !== 'https:' || url.hostname !== 'drive.google.com') return '';
+    return url.pathname.match(/\/folders\/([\w-]+)/)?.[1] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export type FolderFields = Pick<DocumentFolder, 'name' | 'color' | 'driveLink' | 'driveFolderId' | 'namingPattern' | 'acceptedTypes'>;
+
+/** Validates the dialog input and converts it to the stored folder fields. */
+export function folderFieldsFromDraft(draft: FolderDraft): { error: string } | { fields: FolderFields } {
+  const id = driveFolderId(draft.link.trim());
+  if (!id) return { error: 'Enter a Google Drive folder link, for example https://drive.google.com/drive/folders/…' };
+  const namingError = patternError(draft.pattern.trim());
+  if (namingError) return { error: namingError };
+  return {
+    fields: {
+      name: draft.name.trim(),
+      color: /^#[0-9a-f]{6}$/i.test(draft.color) ? draft.color : DEFAULT_FOLDER_COLOR,
+      driveLink: draft.link.trim(),
+      driveFolderId: id,
+      namingPattern: draft.pattern.trim(),
+      acceptedTypes: draft.types,
+    },
+  };
+}
+
+export const readableSize = (size: number) =>
+  size < 1024 * 1024 ? `${Math.max(1, Math.round(size / 1024))} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
+
+export function fileBadge(mimeType: string, name: string) {
+  if (mimeType.includes('pdf')) return 'PDF';
+  const extension = name.split('.').pop()?.toUpperCase() ?? '';
+  return extension.length > 0 && extension.length <= 4 ? extension : 'FILE';
+}
+
+export const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);

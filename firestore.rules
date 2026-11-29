@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && profile().role in ['school_admin', 'developer']; }
+    function isStaff() { return signedIn() && profile().role in ['school_admin', 'teacher', 'developer']; }
+    function supportedKind(kind) { return kind in ['school-reports', 'school-materials', 'hr-matters']; }
+    function boundedString(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+    function folderAt(id) { return get(/databases/$(database)/documents/documentFolders/$(id)).data; }
+
+    // Folder links are rendered as links and used in Google Drive queries, so
+    // only real Drive folder URLs, plain Drive IDs, and hex colors are stored.
+    function validFolderFields(data) {
+      return boundedString(data.name, 80)
+        && data.driveLink is string && data.driveLink.matches('https://drive[.]google[.]com/.+') && data.driveLink.size() <= 500
+        && data.driveFolderId is string && data.driveFolderId.matches('[A-Za-z0-9_-]{10,200}')
+        && data.color is string && data.color.matches('#[0-9A-Fa-f]{6}')
+        && data.namingPattern is string && data.namingPattern.size() <= 200
+        && data.acceptedTypes is list && data.acceptedTypes.size() <= 10;
+    }
+
+    // HR folders and their submissions are private to the assigned staff member and administrators.
+    function canReadFolder() {
+      return isStaff() && (resource.data.kind != 'hr-matters' || isAdmin() || resource.data.staffUid == request.auth.uid);
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      // Account creation, role changes, and deletion are performed by AuditLog.gs.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'username'])
+        && boundedString(request.resource.data.displayName, 100)
+        && (!('username' in request.resource.data) || boundedString(request.resource.data.username, 100));
+      allow create, delete: if false;
+    }
+
+    // Sections group School Reports and School Materials. HR folders are grouped by staff member instead.
+    match /documentSections/{sectionId} {
+      allow read: if isStaff();
+      allow create: if isAdmin()
+        && request.resource.data.kind in ['school-reports', 'school-materials']
+        && boundedString(request.resource.data.title, 100);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title'])
+        && boundedString(request.resource.data.title, 100);
+      allow delete: if isAdmin();
+    }
+
+    match /documentFolders/{folderId} {
+      allow read: if canReadFolder();
+      // Only administrators create folders. An HR folder belongs to an existing staff
+      // account; other folders belong to a section of the same kind.
+      allow create: if isAdmin()
+        && supportedKind(request.resource.data.kind)
+        && request.resource.data.sectionId is string
+        && validFolderFields(request.resource.data)
+        && ((request.resource.data.kind == 'hr-matters'
+              && request.resource.data.staffUid is string
+              && request.resource.data.staffUid.matches('[A-Za-z0-9]{1,128}')
+              && exists(/databases/$(database)/documents/users/$(request.resource.data.staffUid)))
+          || (request.resource.data.kind != 'hr-matters'
+              && get(/databases/$(database)/documents/documentSections/$(request.resource.data.sectionId)).data.kind == request.resource.data.kind));
+      allow update: if isAdmin()
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.sectionId == resource.data.sectionId
+        && request.resource.data.get('staffUid', '') == resource.data.get('staffUid', '')
+        && validFolderFields(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /documentSubmissions/{submissionId} {
+      // Staff can see School Reports and School Materials activity on the dashboard.
+      // HR submissions are visible only to administrators and the person who submitted them.
+      allow read: if isStaff()
+        && (resource.data.kind != 'hr-matters' || isAdmin() || resource.data.submittedBy == request.auth.uid);
+      allow create: if isStaff() && request.resource.data.submittedBy == request.auth.uid
+        && supportedKind(request.resource.data.kind)
+        && request.resource.data.fileId is string
+        && boundedString(request.resource.data.fileName, 500)
+        && request.resource.data.folderId is string
+        && request.resource.data.sectionId is string
+        && request.resource.data.submittedByName is string
+        && folderAt(request.resource.data.folderId).sectionId == request.resource.data.sectionId
+        && folderAt(request.resource.data.folderId).kind == request.resource.data.kind
+        // Staff can only download HR files; administrators add them.
+        && (request.resource.data.kind != 'hr-matters' || isAdmin())
+        && request.resource.data.submittedAt is int && request.resource.data.size is int;
+      allow update: if isAdmin() && !('deletedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt', 'deletedBy', 'deletedByName'])
+        && request.resource.data.deletedAt is int && request.resource.data.deletedBy == request.auth.uid
+        && request.resource.data.deletedByName == profile().displayName;
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
