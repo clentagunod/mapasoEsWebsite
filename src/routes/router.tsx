@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { ErrorBoundary } from '../components/ui/ErrorBoundary';
 import { Loading } from '../components/ui/Loading';
@@ -35,8 +35,10 @@ function portalRoute(page: PortalPage): RouteObject {
       const { SchoolDocumentsPage } = await import('../pages/portal/SchoolDocumentsPage');
       return { Component: () => <SchoolDocumentsPage kind={kind} /> };
     };
-  } else if (page.path === 'hr-matters') {
+  } else if (page.path === 'hr-matters/personnel-records') {
     lazy = async () => ({ Component: (await import('../pages/portal/HrMattersPage')).HrMattersPage });
+  } else if (page.path === 'hr-matters/leave-management') {
+    lazy = async () => ({ Component: (await import('../pages/portal/leave/LeaveManagementPage')).LeaveManagementPage });
   } else if (page.path === 'settings') {
     lazy = async () => ({ Component: (await import('../pages/portal/SettingsPage')).SettingsPage });
   } else if (page.path === 'feedback') {
@@ -45,6 +47,15 @@ function portalRoute(page: PortalPage): RouteObject {
     lazy = async () => ({ Component: (await import('./PortalRoot')).createPortalPage(page) });
   }
   return page.path ? { path: page.path, lazy } : { index: true, lazy };
+}
+
+/** A sidebar group has no screen: its URL opens the first child, and each child gets its own route. */
+function portalRoutes(page: PortalPage): RouteObject[] {
+  if (!page.children?.length) return [portalRoute(page)];
+  return [
+    { path: page.path, element: <Navigate to={`/portal/${page.children[0].path}`} replace /> },
+    ...page.children.map(portalRoute),
+  ];
 }
 
 const errorElement = (
@@ -67,7 +78,7 @@ export const router = createBrowserRouter(
           path: '/portal',
           lazy: async () => ({ Component: (await import('./PortalRoot')).PortalRoot }),
           children: [
-            ...portalPages.map(portalRoute),
+            ...portalPages.flatMap(portalRoutes),
             { path: '*', element: <NotFoundPage /> },
           ],
         },

@@ -8,4 +8,5 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   readonly VITE_AUDIT_SCRIPT_URL?: string;
   readonly VITE_FEEDBACK_SCRIPT_URL?: string;
+  readonly VITE_FACEBOOK_FEED_URL?: string;
 }

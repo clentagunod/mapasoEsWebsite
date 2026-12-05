@@ -1,6 +1,7 @@
 import { signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
+import { paths } from '../../lib/firestorePaths';
 import { ENABLED_ROLES, USER_ROLES, type UserProfile, type UserRole } from './types';
 
 const isRole = (value: unknown): value is UserRole => USER_ROLES.includes(value as UserRole);
@@ -8,7 +9,7 @@ const isRole = (value: unknown): value is UserRole => USER_ROLES.includes(value 
 /** Reads users/{uid}. Returns null if the account has no usable role. */
 export async function fetchProfile(user: User): Promise<UserProfile | null> {
   if (!db) return null;
-  const data = (await getDoc(doc(db, 'users', user.uid))).data();
+  const data = (await getDoc(doc(db, ...paths.user(user.uid)))).data();
   if (!data || !isRole(data.role) || !ENABLED_ROLES.includes(data.role)) return null;
   return {
     uid: user.uid,

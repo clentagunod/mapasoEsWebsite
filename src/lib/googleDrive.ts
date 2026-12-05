@@ -79,7 +79,22 @@ async function throwDriveError(response: Response): Promise<never> {
   throw new Error(data?.error?.message || 'Google Drive returned ' + response.status + '.');
 }
 
+const DRIVE_FOLDER_MIME = 'application/vnd.google-apps.folder';
+
 export async function listDriveFiles(folderId: string): Promise<DriveFile[]> {
+  return (await listDriveFolder(folderId)).files;
+}
+
+/** Lists a Drive folder's direct subfolders and files, each sorted by name. */
+export async function listDriveFolder(folderId: string): Promise<{ folders: DriveFile[]; files: DriveFile[] }> {
+  const all = await listDriveChildren(folderId);
+  return {
+    folders: all.filter((item) => item.mimeType === DRIVE_FOLDER_MIME),
+    files: all.filter((item) => item.mimeType !== DRIVE_FOLDER_MIME),
+  };
+}
+
+async function listDriveChildren(folderId: string): Promise<DriveFile[]> {
   if (!isDriveId(folderId)) throw new Error('This folder has an invalid Google Drive link. Ask an administrator to update it.');
   const headers = await requestHeaders();
   const all: DriveFile[] = [];
@@ -97,7 +112,7 @@ export async function listDriveFiles(folderId: string): Promise<DriveFile[]> {
     all.push(...(data.files ?? []));
     pageToken = data.nextPageToken ?? '';
   } while (pageToken);
-  return all.filter((file) => file.mimeType !== 'application/vnd.google-apps.folder');
+  return all;
 }
 
 export async function uploadDriveFile(file: File, folderId: string, onProgress?: (percent: number) => void): Promise<DriveFile> {

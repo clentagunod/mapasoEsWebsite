@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UserProfile } from '../../../features/auth/types';
 import { recordAuditEvent } from '../../../lib/auditService';
 import { validateDocumentFile } from '../../../lib/documentNaming';
 import { markSubmissionRecordsDeleted, recordSubmission, type DocumentFolder, type DocumentKind } from '../../../lib/documentStore';
 import {
   authorizeDrive, deleteDriveFile, downloadDriveFile, downloadFolderZip, hasActiveDriveAuthorization,
-  listDriveFiles, saveBlob, uploadDriveFile, type DriveFile,
+  listDriveFiles, listDriveFolder, saveBlob, uploadDriveFile, type DriveFile,
 } from '../../../lib/googleDrive';
 import { errorText, type FolderNotice } from './shared';
 
@@ -16,17 +16,24 @@ interface Options {
   isAdmin: boolean;
   /** Label stored with each submission record (section title, or staff name for HR). */
   groupLabel: (folder: DocumentFolder) => string;
+  /** List Drive subfolders too, so users can open them. Uploads still go to the folder itself. */
+  browseSubfolders?: boolean;
 }
 
 /**
  * Shared state and Google Drive actions for a page of document folders:
  * opening a folder, uploading, downloading, previewing, and deleting files.
  */
-export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Options) {
+export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel, browseSubfolders = false }: Options) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [activeFolder, setActiveFolder] = useState<DocumentFolder | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
+  const [subfolders, setSubfolders] = useState<DriveFile[]>([]);
+  /** Drive subfolders opened below the active folder, outermost first. */
+  const [trail, setTrail] = useState<DriveFile[]>([]);
+  /** Increments on every listing so a slow, outdated response is ignored. */
+  const listingRequest = useRef(0);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [preview, setPreview] = useState<DriveFile | null>(null);
@@ -36,7 +43,10 @@ export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Optio
   const [folderNotice, setFolderNotice] = useState<FolderNotice | null>(null);
 
   const clearMessages = useCallback(() => { setError(''); setNotice(''); }, []);
-  const closeFolder = useCallback(() => setActiveFolder(null), []);
+  const closeFolder = useCallback(() => {
+    listingRequest.current++;
+    setActiveFolder(null); setTrail([]); setSubfolders([]); setLoadingFiles(false);
+  }, []);
   const closePreview = useCallback(() => setPreview(null), []);
 
   useEffect(() => { setActiveFolder(null); setError(''); setNotice(''); }, [kind]);
@@ -49,11 +59,40 @@ export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Optio
     return () => { window.removeEventListener('dragover', prevent); window.removeEventListener('drop', prevent); };
   }, []);
 
+  async function loadLevel(driveFolderId: string) {
+    const request = ++listingRequest.current;
+    setFiles([]); setSubfolders([]); setLoadingFiles(true); clearMessages();
+    try {
+      await authorizeDrive();
+      const listing = browseSubfolders
+        ? await listDriveFolder(driveFolderId)
+        : { files: await listDriveFiles(driveFolderId), folders: [] };
+      if (request !== listingRequest.current) return;
+      setFiles(listing.files); setSubfolders(listing.folders);
+    } catch (err) {
+      if (request === listingRequest.current) setError(errorText(err, 'Could not open the Drive folder.'));
+    } finally {
+      if (request === listingRequest.current) setLoadingFiles(false);
+    }
+  }
+
   async function openFolder(folder: DocumentFolder) {
-    setActiveFolder(folder); setFiles([]); setLoadingFiles(true); clearMessages();
-    try { await authorizeDrive(); setFiles(await listDriveFiles(folder.driveFolderId)); }
-    catch (err) { setError(errorText(err, 'Could not open the Drive folder.')); }
-    finally { setLoadingFiles(false); }
+    setActiveFolder(folder); setTrail([]);
+    await loadLevel(folder.driveFolderId);
+  }
+
+  async function openSubfolder(subfolder: DriveFile) {
+    if (!activeFolder) return;
+    setTrail((current) => [...current, subfolder]);
+    await loadLevel(subfolder.id);
+  }
+
+  /** Goes back up the trail. -1 returns to the folder itself. */
+  async function goToLevel(index: number) {
+    if (!activeFolder) return;
+    const next = trail.slice(0, index + 1);
+    setTrail(next);
+    await loadLevel(next.length ? next[next.length - 1].id : activeFolder.driveFolderId);
   }
 
   async function submitFiles(folder: DocumentFolder, fileList: FileList | File[]) {
@@ -93,7 +132,8 @@ export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Optio
           failures.push(`${file.name}: ${errorText(uploadError, 'Upload failed.')}`);
         }
       }
-      if (activeFolder?.id === folder.id) setFiles(await listDriveFiles(folder.driveFolderId));
+      // Uploads land in the folder itself, so refresh only when that level is showing.
+      if (activeFolder?.id === folder.id && !trail.length) setFiles(await listDriveFiles(folder.driveFolderId));
       const summary = uploadedCount ? `Uploaded ${uploadedCount} file${uploadedCount === 1 ? '' : 's'}.` : '';
       setFolderNotice({
         folderId: folder.id,
@@ -132,7 +172,7 @@ export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Optio
 
   async function downloadAll(folder: DocumentFolder) {
     setZipping(true);
-    try { await downloadFolderZip(files, folder.name); }
+    try { await downloadFolderZip(files, trail.length ? trail[trail.length - 1].name : folder.name); }
     catch (err) { setError(errorText(err, 'Could not prepare the download.')); }
     finally { setZipping(false); }
   }
@@ -157,8 +197,8 @@ export function useFolderWorkspace({ kind, profile, isAdmin, groupLabel }: Optio
 
   return {
     error, setError, notice, setNotice, clearMessages,
-    activeFolder, files, loadingFiles, zipping, preview, setPreview, closePreview,
+    activeFolder, files, subfolders, trail, loadingFiles, zipping, preview, setPreview, closePreview,
     uploadingFolderId, authorizingFolderId, uploadProgress, folderNotice,
-    openFolder, closeFolder, submitFiles, startManualUpload, downloadOne, downloadAll, deleteOne,
+    openFolder, openSubfolder, goToLevel, closeFolder, submitFiles, startManualUpload, downloadOne, downloadAll, deleteOne,
   };
 }

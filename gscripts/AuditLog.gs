@@ -60,6 +60,17 @@ const AUDIT_ACTIONS = [
   "HR_SECTION_ADD",
   "HR_FOLDER_ADD",
   "PROFILE_UPDATE",
+  "LEAVE_FILE",
+  "LEAVE_CANCEL",
+  "LEAVE_UPDATE",
+  "LEAVE_APPROVE",
+  "LEAVE_DISAPPROVE",
+  "LEAVE_DELETE",
+  "LEAVE_SETTINGS_UPDATE",
+  "LEAVE_CARD_ADD",
+  "LEAVE_CARD_UPDATE",
+  "LEAVE_CARD_DELETE",
+  "LEAVE_SIGNATORIES_UPDATE",
 ];
 const AUDIT_STAFF_ACTIONS = [
   "LEARNER_ADD",
@@ -73,6 +84,9 @@ const AUDIT_STAFF_ACTIONS = [
   "HR_SECTION_ADD",
   "HR_FOLDER_ADD",
   "PROFILE_UPDATE",
+  // Staff file and cancel their own leave; administrators may file too.
+  "LEAVE_FILE",
+  "LEAVE_CANCEL",
 ];
 const AUDIT_ADMIN_ACTIONS = [
   "LEARNERS_IMPORT",
@@ -93,6 +107,15 @@ const AUDIT_ADMIN_ACTIONS = [
   "FOLDER_UPDATE",
   "FOLDER_DELETE",
   "FILE_DELETE",
+  "LEAVE_UPDATE",
+  "LEAVE_APPROVE",
+  "LEAVE_DISAPPROVE",
+  "LEAVE_DELETE",
+  "LEAVE_SETTINGS_UPDATE",
+  "LEAVE_CARD_ADD",
+  "LEAVE_CARD_UPDATE",
+  "LEAVE_CARD_DELETE",
+  "LEAVE_SIGNATORIES_UPDATE",
 ];
 const AUDIT_SAFE_FIELDS = [
   "schoolYear",
@@ -112,6 +135,12 @@ const AUDIT_SAFE_FIELDS = [
   "fileName",
   "mimeType",
   "size",
+  // Leave events. Illness, place, remarks, reasons and salary are never logged.
+  "staffName",
+  "leaveType",
+  "from",
+  "to",
+  "days",
 ];
 
 function doGet(event) {
@@ -220,6 +249,7 @@ function deleteManagedUsers_(auth, userIds) {
   ids.forEach(function (uid) {
     try {
       deleteFirebaseAuthUser_(uid);
+      deleteUserPersonalData_(uid);
       deleteFirestoreProfile_(uid);
       deletedUserIds.push(uid);
       const auditWarning = appendUserAuditSafely_(auth, "USER_DELETE", {
@@ -236,7 +266,8 @@ function deleteManagedUsers_(auth, userIds) {
 function manageFirebaseUser_(auth, mode, body) {
   requireManager_(auth);
   const input = body.user || body;
-  const username = auditText_(input.username, 100);
+  const name = userNameParts_(input);
+  const username = name.fullName;
   const email = auditText_(input.email, 254).toLowerCase();
   const role = auditText_(input.role, 32);
   const photoURL = userPhotoPath_(input.photoURL);
@@ -245,7 +276,7 @@ function manageFirebaseUser_(auth, mode, body) {
   const designation = Array.isArray(input.designation)
     ? input.designation.slice(0, 20).map(function (item) { return auditText_(item, 120); }).filter(Boolean)
     : [];
-  if (!username) throw new Error("Username is required.");
+  if (!username) throw new Error("Enter the first and last name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
   if (!["school_admin", "teacher"].includes(role) && !(auth.role === "developer" && role === "developer"))
     throw new Error("This account role is not available to your account.");
@@ -265,7 +296,8 @@ function manageFirebaseUser_(auth, mode, body) {
   }
   const now = new Date().toISOString();
   const profile = {
-    email: email, username: username, displayName: username, role: role,
+    email: email, username: username, displayName: username,
+    firstName: name.firstName, middleInitial: name.middleInitial, lastName: name.lastName, role: role,
     photoURL: photoURL, rank: rank, advisory: advisory, designation: designation,
     updatedAt: now,
   };
@@ -295,6 +327,27 @@ function appendUserAuditSafely_(auth, action, event) {
     Logger.log("Account operation succeeded, but audit logging failed: " + message);
     return "The account change succeeded, but its audit entry could not be written: " + message;
   }
+}
+
+// Same rules as src/lib/personName.ts. The full name is "First M. Last".
+// Requests without name parts (an older portal build) fall back to username
+// and clear the parts, so they never disagree with displayName.
+function userNameParts_(input) {
+  const collapse = function (value, max) { return auditText_(value, 200).replace(/\s+/g, " ").slice(0, max).trim(); };
+  const firstName = collapse(input.firstName, 60);
+  const lastName = collapse(input.lastName, 60);
+  if (!firstName && !lastName) {
+    return { fullName: collapse(input.username, 100), firstName: "", middleInitial: "", lastName: "" };
+  }
+  const valid = /^[\p{L}][\p{L}\p{M} .'’-]*$/u;
+  if (!firstName || !lastName) throw new Error("Enter the first and last name.");
+  if (!valid.test(firstName) || !valid.test(lastName))
+    throw new Error("Names can contain only letters, spaces, periods, hyphens and apostrophes.");
+  const rawInitial = auditText_(input.middleInitial, 10);
+  if (/[^\p{L}.\s]/u.test(rawInitial)) throw new Error("The middle initial can contain only letters.");
+  const middleInitial = rawInitial.replace(/[^\p{L}]/gu, "").toUpperCase().slice(0, 3);
+  const fullName = [firstName, middleInitial ? middleInitial + "." : "", lastName].filter(Boolean).join(" ");
+  return { fullName: fullName.slice(0, 100), firstName: firstName, middleInitial: middleInitial, lastName: lastName };
 }
 
 function requireManager_(auth) {
@@ -375,6 +428,24 @@ function deleteFirestoreProfile_(uid) {
     method: "delete", headers: { Authorization: "Bearer " + firebaseAdminAccessToken_("https://www.googleapis.com/auth/datastore") }, muteHttpExceptions: true,
   });
   if (response.getResponseCode() !== 200 && response.getResponseCode() !== 404) throw new Error("Could not remove the deleted user's Firestore profile.");
+}
+
+// Personal state under users/{uid} that goes with the account. Leave card
+// records (leaveCard, leaveCardEntries) are official CS Form 6 records and are
+// kept on purpose. Firestore does not delete subcollections with their parent.
+// Keep in sync with src/lib/firestorePaths.ts and FIRESTORE.md.
+const USER_PERSONAL_DOCS_ = ["preferences/portal", "activity/session"];
+
+function deleteUserPersonalData_(uid) {
+  const project = encodeURIComponent(auditProperty_("FIRESTORE_PROJECT_ID"));
+  const token = firebaseAdminAccessToken_("https://www.googleapis.com/auth/datastore");
+  USER_PERSONAL_DOCS_.forEach(function (path) {
+    const response = UrlFetchApp.fetch("https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/users/" + encodeURIComponent(uid) + "/" + path, {
+      method: "delete", headers: { Authorization: "Bearer " + token }, muteHttpExceptions: true,
+    });
+    if (response.getResponseCode() !== 200 && response.getResponseCode() !== 404)
+      throw new Error("Could not remove the deleted user's " + path.split("/")[0] + ".");
+  });
 }
 
 function assertManageableAuditUser_(uid, idToken, actorRole) {
@@ -667,6 +738,7 @@ const AUDIT_ADMIN_FIELDS = [
   "termCount", "passingThreshold", "gradeLevels", "gradingType", "letterScale", "letter", "min", "max", "finalGradeMode",
   "activeTemplate", "gradeTemplates", "attendanceMonths", "attendanceRows", "id",
   "mode", "restored", "removed", "skipped", "kind", "sectionTitle", "folderName", "fileName", "mimeType", "size",
+  "group", "chargeTo", "date", "particulars", "creditAsOf", "accrual", "changed",
 ];
 
 function auditPhotoURL_(value) {
@@ -703,7 +775,7 @@ function auditValue_(value, action) {
 
 function auditSheet_(value) {
   const label = auditText_(value, 100);
-  return /^(learners|dropout|transferredOut|users|sections|schoolYears|settings|enrollment|audit|documentSections|documentFolders|documentSubmissions)([_a-zA-Z0-9-]*)$/i.test(
+  return /^(learners|dropout|transferredOut|users|sections|schoolYears|settings|enrollment|audit|documentSections|documentFolders|documentSubmissions|leaveApplications|leaveProfiles|leaveCardEntries|leaveSettings)([_a-zA-Z0-9-]*)$/i.test(
     label,
   )
     ? label

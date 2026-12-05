@@ -5,6 +5,12 @@ export interface Logo {
   meanings?: { symbol: string; meaning: string }[];
 }
 
+/** A homepage banner image. Describe any text in the image in `alt`. */
+export interface BannerImage {
+  src: string;
+  alt: string;
+}
+
 export interface PageLink {
   /** URL segment, e.g. "school-history" */
   slug: string;
@@ -64,10 +70,16 @@ export interface SchoolConfig {
     id: string;
     motto: string;
     logo: Logo;
-    /** One to four optional photos for the automatically advancing home banner. */
-    heroImages: string[];
+    /** Logos shown in circles on the homepage welcome banner, left to right. */
+    bannerLogos: Logo[];
+    /** Up to four publication materials or photos for the homepage banner (1600 × 700 works best). */
+    heroImages: BannerImage[];
     /** Delay between automatic hero slides, in milliseconds. */
     heroSlideIntervalMs: number;
+    /** Public URL of the school's Facebook page, e.g. "https://www.facebook.com/YourPage". Leave empty to hide. */
+    facebookPageUrl: string;
+    /** How many Facebook posts the homepage shows under "Latest news" (1 to 10). */
+    newsPostLimit: number;
   };
   theme: { primary: string; primaryDark: string; accent: string };
   /** Leave paragraphs empty to show a placeholder. One string per paragraph. */
@@ -88,6 +100,8 @@ export interface SchoolConfig {
   awards: Award[];
   aboutPages: PageLink[];
   deped: {
+    /** Seal printed in the header of DepEd forms, relative to public/. */
+    seal: string;
     vision: string;
     mission: { group: string; text: string }[];
     coreValues: { name: string; descriptor: string; meaning: string }[];

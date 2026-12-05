@@ -1,8 +1,7 @@
-﻿import { Link } from 'react-router';
-import { Icon } from '../../components/ui/Icon';
+﻿import { Icon } from '../../components/ui/Icon';
 import { PageTemplate } from '../../components/ui/PageTemplate';
 import { Placeholder } from '../../components/ui/Placeholder';
-import { portalPages, roleLabel, type PortalPage as PortalPageInfo } from '../../config/portal';
+import { roleLabel, type PortalPage as PortalPageInfo } from '../../config/portal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { usePageTitle } from '../../lib/usePageTitle';
 import { SubmissionTracker } from './SubmissionTracker';
@@ -21,7 +20,6 @@ function Dashboard() {
   const { profile } = auth;
   const now = new Date();
   const firstName = profile.displayName.trim().split(/\s+/)[0] || 'there';
-  const shortcuts = portalPages.filter((page) => page.path && !page.utility && page.roles.includes(profile.role));
 
   return (
     <div className="dashboard">
@@ -35,19 +33,6 @@ function Dashboard() {
           <p>Signed in as {roleLabel(profile.role).toLowerCase()}.</p>
         </div>
       </header>
-
-      <nav className="shortcut-grid" aria-label="Portal sections">
-        {shortcuts.map((page) => (
-          <Link key={page.path} to={`/portal/${page.path}`} className="shortcut">
-            <span className="shortcut-icon"><Icon name={page.icon} size={22} /></span>
-            <span className="shortcut-text">
-              <strong>{page.label}</strong>
-              <small>{page.description}</small>
-            </span>
-            <Icon name="arrowRight" size={18} className="shortcut-arrow" />
-          </Link>
-        ))}
-      </nav>
 
       <section className="dashboard-section" aria-labelledby="tracker-title">
         <div className="section-title">

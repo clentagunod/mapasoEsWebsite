@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
-import { portalPages, roleLabel, type PortalPage } from '../../config/portal';
+import { pagesForRole, roleLabel, type PortalPage } from '../../config/portal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { logout } from '../../features/auth/authService';
 import { recordAuditEvent } from '../../lib/auditService';
@@ -16,6 +16,38 @@ function SidebarLink({ page }: { page: PortalPage }) {
       <span>{page.label}</span>
     </NavLink>
   );
+}
+
+/** A collapsible parent entry. It opens by itself while one of its pages is showing. */
+function SidebarGroup({ page, pathname }: { page: PortalPage; pathname: string }) {
+  const base = `/portal/${page.path}`;
+  const inGroup = pathname === base || pathname.startsWith(`${base}/`);
+  const [open, setOpen] = useState(inGroup);
+  useEffect(() => { if (inGroup) setOpen(true); }, [inGroup]);
+  const listId = `sidebar-group-${page.path}`;
+
+  return (
+    <div className={inGroup ? 'sidebar-group current' : 'sidebar-group'}>
+      <button
+        type="button"
+        className="sidebar-link sidebar-group-toggle"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon name={page.icon} size={19} />
+        <span>{page.label}</span>
+        <Icon name="chevronDown" size={16} className="sidebar-group-chevron" />
+      </button>
+      <div id={listId} className="sidebar-group-items" hidden={!open}>
+        {page.children?.map((child) => <SidebarLink key={child.path} page={child} />)}
+      </div>
+    </div>
+  );
+}
+
+function SidebarEntry({ page, pathname }: { page: PortalPage; pathname: string }) {
+  return page.children ? <SidebarGroup page={page} pathname={pathname} /> : <SidebarLink page={page} />;
 }
 
 export function PortalLayout() {
@@ -39,8 +71,14 @@ export function PortalLayout() {
 
   if (state.status !== 'signedIn') return null;
   const { profile } = state;
-  const pages = portalPages.filter((page) => page.roles.includes(profile.role));
-  const current = pages.find((page) => pathname.replace(/\/$/, '') === `/portal${page.path ? `/${page.path}` : ''}`);
+  const pages = pagesForRole(profile.role);
+  const path = pathname.replace(/\/$/, '');
+  const isAt = (page: PortalPage) => path === `/portal${page.path ? `/${page.path}` : ''}`;
+  // Breadcrumb trail: the page, or its group followed by the page.
+  const crumbs = pages.flatMap((page) => {
+    const child = page.children?.find(isAt);
+    return child ? [page, child] : isAt(page) ? [page] : [];
+  });
   const initial = profile.displayName.trim().charAt(0).toUpperCase() || 'S';
 
   function handleLogout() {
@@ -62,9 +100,9 @@ export function PortalLayout() {
         </div>
         <nav className="sidebar-nav" aria-label="Portal">
           <p className="sidebar-label">Workspace</p>
-          {pages.filter((page) => !page.utility).map((page) => <SidebarLink key={page.path} page={page} />)}
+          {pages.filter((page) => !page.utility).map((page) => <SidebarEntry key={page.path} page={page} pathname={path} />)}
           <div className="sidebar-utilities">
-            {pages.filter((page) => page.utility).map((page) => <SidebarLink key={page.path} page={page} />)}
+            {pages.filter((page) => page.utility).map((page) => <SidebarEntry key={page.path} page={page} pathname={path} />)}
             <Link to="/" className="sidebar-link">
               <Icon name="globe" size={19} />
               <span>Public website</span>
@@ -81,7 +119,11 @@ export function PortalLayout() {
           </button>
           <p className="portal-crumb">
             <span>Staff portal</span>
-            {current && <><Icon name="chevronRight" size={14} /><strong>{current.label}</strong></>}
+            {crumbs.map((page, index) => index === crumbs.length - 1 ? (
+              <Fragment key={page.path}><Icon name="chevronRight" size={14} /><strong>{page.label}</strong></Fragment>
+            ) : (
+              <span key={page.path} className="portal-crumb-parent"><Icon name="chevronRight" size={14} />{page.label}</span>
+            ))}
           </p>
           <div className="portal-account">
             {profile.photoURL

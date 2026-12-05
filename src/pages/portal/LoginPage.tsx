@@ -49,7 +49,7 @@ export default function LoginPage() {
 
   const working = busy || state.status === 'loading';
   const shownError = error || (state.status === 'signedOut' ? state.error : '');
-  const backdrop = config.school.heroImages[0];
+  const backdrop = config.school.heroImages[0]?.src;
 
   return (
     <main className="login">

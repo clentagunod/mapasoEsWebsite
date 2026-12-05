@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon, type IconName } from '../../components/ui/Icon';
+import { useAuth } from '../../features/auth/AuthContext';
 import {
   watchFolders, watchSubmissions,
   type DocumentFolder, type DocumentKind, type SubmissionRecord,
 } from '../../lib/documentStore';
+import { usePortalPreferences } from '../../lib/usePortalPreferences';
 
 const TRACKED_KINDS: DocumentKind[] = ['school-reports', 'school-materials'];
 const kindLabel = (kind: DocumentKind) => (kind === 'school-reports' ? 'School reports' : 'School materials');
@@ -18,6 +20,9 @@ export function SubmissionTracker() {
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
   const [error, setError] = useState('');
+  const auth = useAuth();
+  const { preferences } = usePortalPreferences(auth.status === 'signedIn' ? auth.profile.uid : undefined);
+  const recentCount = preferences.dashboardRecentCount;
 
   useEffect(() => {
     const onError = (err: Error) => setError(err.message);
@@ -42,9 +47,9 @@ export function SubmissionTracker() {
       deletedCount: submissions.length - active.length,
       contributors: new Set(active.map((item) => item.submittedBy)).size,
       bars: [...groups.values()].sort((a, b) => b.count - a.count).slice(0, 6),
-      recent: [...submissions].sort((a, b) => (b.deletedAt ?? b.submittedAt) - (a.deletedAt ?? a.submittedAt)).slice(0, 8),
+      recent: [...submissions].sort((a, b) => (b.deletedAt ?? b.submittedAt) - (a.deletedAt ?? a.submittedAt)).slice(0, recentCount),
     };
-  }, [submissions]);
+  }, [submissions, recentCount]);
   const maxCount = Math.max(1, ...bars.map((bar) => bar.count));
 
   const stats: { label: string; value: number; icon: IconName }[] = [

@@ -2,18 +2,21 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { sendPasswordResetEmail, updateProfile } from 'firebase/auth';
 import { Icon, type IconName } from '../../components/ui/Icon';
 import { PageTemplate } from '../../components/ui/PageTemplate';
-import { Placeholder } from '../../components/ui/Placeholder';
 import { ZoomableImage } from '../../components/ui/ZoomableImage';
 import { useAuth } from '../../features/auth/AuthContext';
-import type { UserRole } from '../../features/auth/types';
+import type { SessionActivity, UserRole } from '../../features/auth/types';
 import { listManagedUsers, manageUser, updateOwnUsername, type ManagedUser, type UserInput } from '../../lib/adminService';
 import { recordAuditEvent } from '../../lib/auditService';
 import { auth } from '../../lib/firebase';
+import { MIDDLE_INITIAL_MAX, NAME_PART_MAX, composeFullName, guessNameParts, nameError } from '../../lib/personName';
+import { watchSessions } from '../../lib/userStore';
+import { PreferencesPanel } from './PreferencesPanel';
 
-const blank: UserInput = { username: '', email: '', role: 'teacher', designation: [''] };
+const blank: UserInput = { firstName: '', middleInitial: '', lastName: '', email: '', role: 'teacher', designation: [''] };
 const isPrivileged = (role?: UserRole) => role === 'school_admin' || role === 'developer';
 const roleName = (role: UserRole) => (role === 'school_admin' ? 'Admin' : role === 'developer' ? 'Developer' : 'Teacher');
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+const lastActiveFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 type SettingsTab = 'account' | 'preferences' | 'admin';
 type Banner = { kind: 'warning' | 'error'; title: string; message: string };
@@ -70,10 +73,46 @@ function UserEditor({ open, editing, draft, setDraft, canAssignDeveloper, error,
         <div className="modal-body">
           {error && <p className="alert alert-error" role="alert"><Icon name="alert" size={18} /><span>{error}</span></p>}
           <div className="form-grid">
-            <label className="field">
-              <span>Full name</span>
-              <input value={draft.username} onChange={(e) => setDraft({ ...draft, username: e.target.value })} required maxLength={100} />
-            </label>
+            <fieldset className="field span-2">
+              <legend>Name</legend>
+              <div className="form-grid form-grid-3">
+                <label className="field">
+                  <span>First name</span>
+                  <input
+                    value={draft.firstName}
+                    onChange={(e) => setDraft({ ...draft, firstName: e.target.value })}
+                    required
+                    maxLength={NAME_PART_MAX}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="field">
+                  <span>Middle initial <small>Optional</small></span>
+                  <input
+                    value={draft.middleInitial}
+                    onChange={(e) => setDraft({ ...draft, middleInitial: e.target.value })}
+                    maxLength={MIDDLE_INITIAL_MAX + 1}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="field">
+                  <span>Last name</span>
+                  <input
+                    value={draft.lastName}
+                    onChange={(e) => setDraft({ ...draft, lastName: e.target.value })}
+                    required
+                    maxLength={NAME_PART_MAX}
+                    autoComplete="off"
+                  />
+                </label>
+              </div>
+              {editing && !editing.nameParts && (
+                <p className="field-hint">This account was saved with one full name, so it was split automatically. Check each part before saving.</p>
+              )}
+              {(draft.firstName.trim() || draft.lastName.trim()) && (
+                <p className="field-hint">Shown in the portal as <strong>{composeFullName(draft)}</strong></p>
+              )}
+            </fieldset>
             <label className="field">
               <span>Email</span>
               <input type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} required autoComplete="off" />
@@ -175,10 +214,25 @@ export function SettingsPage() {
   const [draft, setDraft] = useState<UserInput>(blank);
   const [editorError, setEditorError] = useState('');
 
+  const [sessions, setSessions] = useState<Map<string, SessionActivity>>(() => new Map());
+  const [sessionsError, setSessionsError] = useState('');
+
   async function refreshUsers() { setUsers(await listManagedUsers()); }
   useEffect(() => {
     if (privileged) refreshUsers().catch((err) => setBanner({ kind: 'error', title: 'Could not load accounts', message: errorText(err, 'Try reloading the page.') }));
   }, [privileged]);
+
+  // Last-active times are informational, so a failure only shows a short note.
+  useEffect(() => {
+    if (!privileged || activeTab !== 'admin') return;
+    setSessionsError('');
+    try {
+      return watchSessions(setSessions, (err) => setSessionsError(errorText(err, 'Last-active times could not be loaded.')));
+    } catch (err) {
+      setSessionsError(errorText(err, 'Last-active times could not be loaded.'));
+      return undefined;
+    }
+  }, [privileged, activeTab]);
 
   function selectTab(tab: SettingsTab) {
     setActiveTab(tab); setError(''); setNotice(''); setBanner(null);
@@ -212,7 +266,7 @@ export function SettingsPage() {
     setEditing(user ?? null);
     setEditorError(''); setBanner(null);
     setDraft(user
-      ? { uid: user.uid, username: user.displayName, email: user.email, role: user.role, photoURL: user.photoURL ?? '', rank: user.rank ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
+      ? { uid: user.uid, ...(user.nameParts ?? guessNameParts(user.displayName)), email: user.email, role: user.role, photoURL: user.photoURL ?? '', rank: user.rank ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
       : { ...blank, designation: [''] });
     setEditorOpen(true);
   }
@@ -222,8 +276,10 @@ export function SettingsPage() {
   async function saveUser(event: FormEvent) {
     event.preventDefault();
     const wasEditing = Boolean(editing);
-    const name = draft.username.trim();
-    const payload = { ...draft, username: name, email: draft.email.trim(), designation: draft.designation.map((item) => item.trim()).filter(Boolean) };
+    const problem = nameError(draft);
+    if (problem) { setEditorError(problem); return; }
+    const name = composeFullName(draft);
+    const payload = { ...draft, email: draft.email.trim(), designation: draft.designation.map((item) => item.trim()).filter(Boolean) };
     setBusy(true); setEditorError('');
     try {
       const result = await manageUser(wasEditing ? 'updateUser' : 'createUser', payload) as { auditWarning?: string } | undefined;
@@ -331,11 +387,7 @@ export function SettingsPage() {
           </section>
         )}
 
-        {activeTab === 'preferences' && (
-          <section className="settings-panel" role="tabpanel" id="panel-preferences" aria-labelledby="tab-preferences">
-            <Placeholder icon="settings" title="No preferences yet">Personal portal preferences will be available here in a future update.</Placeholder>
-          </section>
-        )}
+        {activeTab === 'preferences' && profile && <PreferencesPanel uid={profile.uid} />}
 
         {privileged && activeTab === 'admin' && (
           <section className="panel settings-panel" role="tabpanel" id="panel-admin" aria-labelledby="tab-admin">
@@ -364,6 +416,8 @@ export function SettingsPage() {
               </div>
             )}
 
+            {sessionsError && <p className="field-hint" role="status">{sessionsError}</p>}
+
             <div className="table-scroll">
               <table className="user-table">
                 <thead>
@@ -380,6 +434,7 @@ export function SettingsPage() {
                     <th scope="col">Name</th>
                     <th scope="col">Role</th>
                     <th scope="col">Details</th>
+                    <th scope="col">Last active</th>
                     <th scope="col"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
@@ -405,6 +460,12 @@ export function SettingsPage() {
                       </td>
                       <td><span className={`role-badge role-${user.role}`}>{roleName(user.role)}</span></td>
                       <td className="muted">{[user.rank, user.advisory, ...(user.designation ?? [])].filter(Boolean).join(', ') || '—'}</td>
+                      <td className="muted nowrap">
+                        {(() => {
+                          const seen = sessions.get(user.uid)?.lastSeenAt ?? 0;
+                          return seen ? <time dateTime={new Date(seen).toISOString()}>{lastActiveFormat.format(seen)}</time> : 'No record';
+                        })()}
+                      </td>
                       <td>
                         <button className="icon-button" type="button" onClick={() => openEditor(user)} title="Edit account">
                           <Icon name="edit" size={17} label={`Edit ${user.displayName}`} />

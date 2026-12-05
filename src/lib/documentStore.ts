@@ -3,6 +3,7 @@ import {
   type DocumentData, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { COLLECTIONS } from './firestorePaths';
 
 export type DocumentKind = 'school-reports' | 'school-materials' | 'hr-matters';
 export interface DocumentSection { id: string; kind: DocumentKind; title: string; createdAt: number }
@@ -28,43 +29,43 @@ function rows<T>(snapshot: { docs: { id: string; data(): DocumentData }[] }, kin
 }
 
 export function watchSections(kind: DocumentKind, next: (items: DocumentSection[]) => void, error: (error: Error) => void): Unsubscribe {
-  return onSnapshot(collection(firestore(), 'documentSections'), (snapshot) => next(rows<DocumentSection>(snapshot, kind)), error);
+  return onSnapshot(collection(firestore(), COLLECTIONS.documentSections), (snapshot) => next(rows<DocumentSection>(snapshot, kind)), error);
 }
 export function watchFolders(kind: DocumentKind, next: (items: DocumentFolder[]) => void, error: (error: Error) => void, staffUid?: string): Unsubscribe {
   const constraints = kind === 'hr-matters' && staffUid ? [where('kind', '==', kind), where('staffUid', '==', staffUid)] : [where('kind', '==', kind)];
-  return onSnapshot(query(collection(firestore(), 'documentFolders'), ...constraints), (snapshot) => next(rows<DocumentFolder>(snapshot)), error);
+  return onSnapshot(query(collection(firestore(), COLLECTIONS.documentFolders), ...constraints), (snapshot) => next(rows<DocumentFolder>(snapshot)), error);
 }
 export function watchSubmissions(kind: DocumentKind, next: (items: SubmissionRecord[]) => void, error: (error: Error) => void): Unsubscribe {
-  return onSnapshot(query(collection(firestore(), 'documentSubmissions'), where('kind', '==', kind)), (snapshot) => next(rows<SubmissionRecord>(snapshot)), error);
+  return onSnapshot(query(collection(firestore(), COLLECTIONS.documentSubmissions), where('kind', '==', kind)), (snapshot) => next(rows<SubmissionRecord>(snapshot)), error);
 }
 export async function createSection(kind: DocumentKind, title: string) {
-  await addDoc(collection(firestore(), 'documentSections'), { kind, title: title.trim(), createdAt: Date.now() });
+  await addDoc(collection(firestore(), COLLECTIONS.documentSections), { kind, title: title.trim(), createdAt: Date.now() });
 }
 export async function renameSection(id: string, title: string) {
-  await updateDoc(doc(firestore(), 'documentSections', id), { title: title.trim() });
+  await updateDoc(doc(firestore(), COLLECTIONS.documentSections, id), { title: title.trim() });
 }
 export async function removeSection(section: DocumentSection, folders: DocumentFolder[]) {
   const store = firestore();
-  await Promise.all(folders.filter((folder) => folder.sectionId === section.id).map((folder) => deleteDoc(doc(store, 'documentFolders', folder.id))));
-  await deleteDoc(doc(store, 'documentSections', section.id));
+  await Promise.all(folders.filter((folder) => folder.sectionId === section.id).map((folder) => deleteDoc(doc(store, COLLECTIONS.documentFolders, folder.id))));
+  await deleteDoc(doc(store, COLLECTIONS.documentSections, section.id));
 }
 export async function createFolder(folder: Omit<DocumentFolder, 'id' | 'createdAt'>) {
-  await addDoc(collection(firestore(), 'documentFolders'), { ...folder, name: folder.name.trim(), createdAt: Date.now() });
+  await addDoc(collection(firestore(), COLLECTIONS.documentFolders), { ...folder, name: folder.name.trim(), createdAt: Date.now() });
 }
 export async function updateFolder(folder: DocumentFolder) {
   const { id, ...fields } = folder;
-  await updateDoc(doc(firestore(), 'documentFolders', id), fields);
+  await updateDoc(doc(firestore(), COLLECTIONS.documentFolders, id), fields);
 }
 export async function removeFolder(folder: DocumentFolder) {
-  await deleteDoc(doc(firestore(), 'documentFolders', folder.id));
+  await deleteDoc(doc(firestore(), COLLECTIONS.documentFolders, folder.id));
 }
 export async function recordSubmission(record: Omit<SubmissionRecord, 'id'>) {
-  await addDoc(collection(firestore(), 'documentSubmissions'), record);
+  await addDoc(collection(firestore(), COLLECTIONS.documentSubmissions), record);
 }
 export async function markSubmissionRecordsDeleted(fileId: string, kind: DocumentKind, deletedBy: string, deletedByName: string) {
-  const matches = await getDocs(query(collection(firestore(), 'documentSubmissions'), where('fileId', '==', fileId)));
+  const matches = await getDocs(query(collection(firestore(), COLLECTIONS.documentSubmissions), where('fileId', '==', fileId)));
   const matching = matches.docs.filter((item) => item.data().kind === kind && !item.data().deletedAt);
-  await Promise.all(matching.map((item) => updateDoc(doc(firestore(), 'documentSubmissions', item.id), {
+  await Promise.all(matching.map((item) => updateDoc(doc(firestore(), COLLECTIONS.documentSubmissions, item.id), {
     deletedAt: Date.now(), deletedBy, deletedByName,
   })));
   return matching.length;

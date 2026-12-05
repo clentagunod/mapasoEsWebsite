@@ -11,6 +11,12 @@ export interface PortalPage {
   utility?: boolean;
   /** Roles that may open this page */
   roles: UserRole[];
+  /**
+   * Child pages make this entry a sidebar group. A group has no screen of its
+   * own: its URL redirects to the first child the user may open. Child paths
+   * are full paths under /portal.
+   */
+  children?: PortalPage[];
 }
 
 const allStaff: UserRole[] = ['school_admin', 'teacher', 'developer'];
@@ -20,11 +26,27 @@ export const portalPages: PortalPage[] = [
   { path: '', label: 'Dashboard', description: 'Overview of school records and recent activity.', icon: 'grid', roles: allStaff },
   { path: 'school-reports', label: 'School Reports', description: 'Submit and manage school reports.', icon: 'reports', roles: allStaff },
   { path: 'school-materials', label: 'School Materials', description: 'Shared teaching and school materials.', icon: 'book', roles: allStaff },
-  { path: 'hr-matters', label: 'HR Matters', description: 'Staff profiles and personnel files.', icon: 'users', roles: allStaff },
+  {
+    path: 'hr-matters', label: 'HR Matters', description: 'Personnel records and leave management.', icon: 'users', roles: allStaff,
+    children: [
+      { path: 'hr-matters/personnel-records', label: 'Personnel Records', description: 'Staff profiles and personnel files.', icon: 'folder', roles: allStaff },
+      { path: 'hr-matters/leave-management', label: 'Leave Management', description: 'Leave applications and leave cards.', icon: 'calendar', roles: allStaff },
+    ],
+  },
   { path: 'property-custodian', label: 'Property Custodian', description: 'School property records.', icon: 'box', roles: ['school_admin', 'developer'] },
   { path: 'settings', label: 'Settings', description: 'Your account and portal access.', icon: 'settings', utility: true, roles: allStaff },
   { path: 'feedback', label: 'Feedback', description: 'Help us improve the staff portal.', icon: 'message', utility: true, roles: allStaff },
 ];
 
-export const roleLabel = (role: UserRole) =>
+/** Pages, and groups that keep at least one child, that this role may open. */
+export function pagesForRole(role: UserRole): PortalPage[] {
+  return portalPages.flatMap((page) => {
+    if (!page.roles.includes(role)) return [];
+    if (!page.children) return [page];
+    const children = page.children.filter((child) => child.roles.includes(role));
+    return children.length ? [{ ...page, children }] : [];
+  });
+}
+
+export const roleLabel =(role: UserRole) =>
   role === 'school_admin' ? 'School administrator' : role === 'developer' ? 'Developer' : 'Teacher';

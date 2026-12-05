@@ -4,7 +4,8 @@ Public website and staff portal for Mapaso Elementary School. The site is built 
 
 ## Features
 
-- Public school website with a home page slideshow, About pages, and a directory of related websites
+- Public school website with a publication banner, About pages, and a directory of related websites
+- Homepage "Latest news" that updates automatically from the school's Facebook page ([FACEBOOK-SETUP.md](FACEBOOK-SETUP.md))
 - Staff portal with Firebase Authentication and three roles: `school_admin`, `teacher`, `developer`
 - School Reports, School Materials, and HR Matters document workspaces backed by Google Drive
 - Upload tracking dashboard fed by real-time Firestore data
@@ -41,6 +42,7 @@ Copy `.env.example` to `.env.local` and fill in the values. Do not commit `.env.
 | `VITE_GOOGLE_CLIENT_ID` | OAuth client ID used for Google Drive access |
 | `VITE_AUDIT_SCRIPT_URL` | Deployed URL of `gscripts/AuditLog.gs` |
 | `VITE_FEEDBACK_SCRIPT_URL` | Deployed URL of `gscripts/Feedbacks.gs` |
+| `VITE_FACEBOOK_FEED_URL` | Deployed URL of `gscripts/FacebookFeed.gs`. Optional: without it the homepage shows a link to the Facebook page instead of posts. |
 
 The values are embedded at build time, so rebuild after you change them.
 
@@ -62,7 +64,8 @@ School data is defined in `src/config/config.js`. This includes the school name,
 | School logo | `public/assets/logo/school-logo.png` |
 | Footer logos | `public/assets/logo/` |
 | School head photo (5:6) | `public/assets/school-head.png` |
-| Hero images (up to 4) | Listed in `school.heroImages` |
+| Welcome banner logos | Listed in `school.bannerLogos` |
+| Publication banner images (up to 4, 1600 × 700) | Listed in `school.heroImages`, each with `src` and `alt` |
 | Website snapshots (16:9) | `public/assets/websites/` |
 
 File names are case-sensitive on most hosts.
@@ -140,6 +143,7 @@ Import the repository and add the variables from `.env.example` to the project s
 | "This account has no access to the portal" | The `users/{uid}` document must exist, its ID must match the user's UID, and it must have a valid `role`. |
 | "Could not load your account" or permission errors | Publish the current `firestore.rules` and check that the Firestore database exists. |
 | OAuth "invalid origin" | Add the exact origin, without a trailing slash, to the OAuth client. |
+| Homepage "We couldn't load the latest news" | See the troubleshooting table in [FACEBOOK-SETUP.md](FACEBOOK-SETUP.md). |
 | Drive folder cannot be opened or uploaded to | Enable the Drive API and confirm that the user's Google account can edit the folder. Apps in testing mode only allow listed test users. |
 
 `npm audit` reports an advisory in `@grpc/grpc-js`. That package is used only by Firestore on Node.js servers, not in the browser. Do not run `npm audit fix --force`, as it downgrades Firebase.

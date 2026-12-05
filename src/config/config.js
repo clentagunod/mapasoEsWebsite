@@ -11,7 +11,7 @@ export const config = {
     shortName: 'Mapaso',
     nameSuffix: 'Elementary School',
     id: '128522',
-    motto: 'Cabin of Potential Talents',
+    motto: 'Cabin of the Potential Talents',
     logo: {
       src: '/assets/logo/school-logo.png',
       alt: 'Mapaso Elementary School logo',
@@ -25,13 +25,28 @@ export const config = {
         { symbol: 'The Year 1986', meaning: 'The year 1986, placed at the bottom of the emblem, represents an important part of the school’s history and institutional identity. It serves as a reminder of the school’s beginnings and the years of service dedicated to educating and developing learners in the Mapaso community.' },
       ],
     },
-    heroImages: ['/assets/hero1.png', '/assets/hero2.jpg', '/assets/hero3.jpg'], // Add up to 3 more images for the slideshow.
+    // Circular logos on the orange welcome banner of the homepage.
+    bannerLogos: [
+      { src: '/assets/deped-seal.webp', alt: 'Department of Education (Kagawaran ng Edukasyon) seal' },
+      { src: '/assets/logo/school-logo.png', alt: 'Mapaso Elementary School logo' },
+    ],
+    // Publication materials or photos for the homepage banner (up to 4, 1600 × 700 works best).
+    // Write any text that appears in the image into "alt" so screen readers can announce it.
+    heroImages: [
+      { src: '/assets/hero1.png', alt: 'Mapaso Elementary School campus' },
+      { src: '/assets/hero2.jpg', alt: 'Learners and teachers of Mapaso Elementary School' },
+      { src: '/assets/hero3.jpg', alt: 'School activity at Mapaso Elementary School' },
+    ],
     heroSlideIntervalMs: 6000,
+    // The school's public Facebook page, e.g. 'https://www.facebook.com/YourPageName'.
+    // Latest news is pulled from it automatically. See FACEBOOK-SETUP.md.
+    facebookPageUrl: 'https://www.facebook.com/profile.php?id=61595238291408#',
+    newsPostLimit: 5,
   },
 
   theme: {
-    primary: '#294b35',
-    primaryDark: '#182d22',
+    primary: '#C9450E',
+    primaryDark: '#7A2907',
     accent: '#e4ad47',
   },
 
@@ -109,6 +124,8 @@ export const config = {
 
   // DepEd commitments. Edit these arrays to keep the presentation consistent as content grows.
   deped: {
+    // Seal printed in the header of DepEd forms (e.g. the leave application). Path relative to public/.
+    seal: '/assets/deped-seal.webp',
     vision: 'We dream of Filipinos who passionately love their country and whose values and competencies enable them to realize their full potential and contribute meaningfully to building the nation. As a learner-centered public institution, the Department of Education continuously improves itself to better serve its stakeholders.',
     mission: [
       { group: 'Students', text: 'learn in a child-friendly, gender-sensitive, safe, and motivating environment.' },
@@ -126,8 +143,8 @@ export const config = {
 
   // Campus map settings. Update coordinates and label to the school's verified location.
   schoolMap: {
-    latitude: 7.3248,
-    longitude: 126.1564,
+    latitude: 7.5777009,
+    longitude: 126.1503679,
     label: 'Mapaso Elementary School, New Bataan, Davao de Oro',
     zoom: 16,
   },

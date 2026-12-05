@@ -1,12 +1,158 @@
 rules_version = '2';
+
+// Layout, ownership and writers are documented in FIRESTORE.md. Paths match
+// src/lib/firestorePaths.ts and enums match src/features/*/types.ts.
+//
+//   settings/{settingId}                         app-wide config
+//   users/{uid}                                  identity + role (AuditLog.gs)
+//     preferences/portal                         owner only
+//     activity/session                           owner stamps, admins read
+//     leaveCard/settings                         admins write, owner reads
+//     leaveCardEntries/{entryId}                 admins write, owner reads
+//   documentSections | documentFolders | documentSubmissions
+//   leaveApplications/{applicationId}
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------- helpers
     function signedIn() { return request.auth != null; }
     function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function isAdmin() { return signedIn() && profile().role in ['school_admin', 'developer']; }
     function isStaff() { return signedIn() && profile().role in ['school_admin', 'teacher', 'developer']; }
-    function supportedKind(kind) { return kind in ['school-reports', 'school-materials', 'hr-matters']; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function userExists(uid) {
+      return uid is string && uid.matches('[A-Za-z0-9]{1,128}') && exists(/databases/$(database)/documents/users/$(uid));
+    }
     function boundedString(value, max) { return value is string && value.size() > 0 && value.size() <= max; }
+    function isText(value, max) { return value is string && value.size() <= max; }
+    function isDay(value) { return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function isOptDay(value) { return value == '' || isDay(value); }
+    function isDays(value) { return value is number && value >= 0 && value <= 1000; }
+
+    // Leave enums, shared by settings, users and leaveApplications.
+    function leaveGroup(value) { return value in ['teacher', 'ao', 'school_head']; }
+    function leaveStatus(value) { return value in ['Pending', 'Approved', 'Disapproved', 'Cancelled']; }
+
+    // --------------------------------------------------------------- settings
+    // One document per area. Every staff member reads them; admins edit them.
+    function validSignatory(value) {
+      return value is map && value.keys().hasOnly(['name', 'position'])
+        && isText(value.name, 120) && isText(value.position, 120);
+    }
+    function validLeaveForm(data) {
+      return data.keys().hasOnly(['headerPlace', 'schoolAo', 'schoolHead', 'districtHead',
+          'divisionAo4', 'divisionAo5', 'asds', 'sds', 'updatedAt', 'updatedBy'])
+        && isText(data.headerPlace, 160)
+        && validSignatory(data.schoolAo) && validSignatory(data.schoolHead)
+        && validSignatory(data.districtHead) && validSignatory(data.divisionAo4)
+        && validSignatory(data.divisionAo5) && validSignatory(data.asds)
+        && validSignatory(data.sds)
+        && data.updatedAt is int && data.updatedBy == request.auth.uid;
+    }
+
+    match /settings/{settingId} {
+      allow read: if isStaff();
+      // settings/leaveForm: names and header printed on CS Form 6 and the leave card.
+      allow create, update: if isAdmin() && settingId == 'leaveForm' && validLeaveForm(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------ users
+    function validPreferences(data) {
+      return data.keys().hasOnly(['leaveStatusFilter', 'leavePageSize', 'dashboardRecentCount', 'updatedAt'])
+        && data.keys().hasAll(['leaveStatusFilter', 'leavePageSize', 'dashboardRecentCount', 'updatedAt'])
+        && (data.leaveStatusFilter == '' || leaveStatus(data.leaveStatusFilter))
+        && data.leavePageSize in [25, 50, 100]
+        && data.dashboardRecentCount in [5, 8, 15]
+        && data.updatedAt == request.time;
+    }
+
+    function validLeaveCardSettings(data) {
+      return data.keys().hasOnly(['group', 'creditAsOf', 'vlBegin', 'slBegin', 'accrual', 'vlYear', 'slYear',
+          'serviceCredits', 'updatedAt', 'updatedBy'])
+        && leaveGroup(data.group)
+        && isOptDay(data.creditAsOf)
+        && data.vlBegin is number && data.vlBegin >= -1000 && data.vlBegin <= 10000
+        && data.slBegin is number && data.slBegin >= -1000 && data.slBegin <= 10000
+        && data.accrual in ['none', 'monthly', 'yearly']
+        && isDays(data.vlYear) && isDays(data.slYear)
+        && data.serviceCredits is list && data.serviceCredits.size() <= 200
+        && data.updatedAt is int && data.updatedBy == request.auth.uid;
+    }
+
+    // The owner comes from the path, so rows carry no staffUid field.
+    function validLeaveCardEntry(data) {
+      return data.keys().hasOnly(['date', 'particulars', 'vlEarned', 'vlUsed', 'vlWithoutPay',
+          'slEarned', 'slUsed', 'slWithoutPay', 'remarks', 'createdBy', 'createdAt'])
+        && isDay(data.date)
+        && boundedString(data.particulars, 200)
+        && isDays(data.vlEarned) && isDays(data.vlUsed) && isDays(data.vlWithoutPay)
+        && isDays(data.slEarned) && isDays(data.slUsed) && isDays(data.slWithoutPay)
+        && isText(data.remarks, 300)
+        && data.createdBy is string && data.createdAt is int;
+    }
+
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      // Account creation, role changes and deletion are performed by AuditLog.gs.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'username'])
+        && boundedString(request.resource.data.displayName, 100)
+        && (!('username' in request.resource.data) || boundedString(request.resource.data.username, 100));
+      allow create, delete: if false;
+
+      // Personal portal preferences. Private to the owner.
+      match /preferences/{docId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isStaff() && docId == 'portal' && validPreferences(request.resource.data);
+        allow delete: if false;
+      }
+
+      // Session stamps. Only server time is accepted. lastLoginAt is either
+      // stamped now (a new sign-in) or left as it was.
+      match /activity/{docId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid) && isStaff() && docId == 'session'
+          && request.resource.data.keys().hasOnly(['lastLoginAt', 'lastSeenAt'])
+          && request.resource.data.lastSeenAt == request.time
+          && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt == request.time);
+        allow update: if isOwner(uid) && isStaff() && docId == 'session'
+          && request.resource.data.keys().hasOnly(['lastLoginAt', 'lastSeenAt'])
+          && request.resource.data.lastSeenAt == request.time
+          && (request.resource.data.get('lastLoginAt', null) == request.time
+            || request.resource.data.get('lastLoginAt', null) == resource.data.get('lastLoginAt', null));
+        allow delete: if false;
+      }
+
+      // Per-staff leave card setup (form group, starting balances, accrual).
+      match /leaveCard/{docId} {
+        allow read: if (isStaff() && isOwner(uid)) || isAdmin();
+        allow create, update: if isAdmin() && docId == 'settings' && userExists(uid)
+          && validLeaveCardSettings(request.resource.data);
+        allow delete: if isAdmin();
+      }
+
+      // Rows an admin adds to a leave card by hand.
+      match /leaveCardEntries/{entryId} {
+        allow read: if (isStaff() && isOwner(uid)) || isAdmin();
+        allow create: if isAdmin() && userExists(uid) && validLeaveCardEntry(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update: if isAdmin() && validLeaveCardEntry(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Collection-group reads, so admins can list every user's copy at once.
+    // Clients run these queries unfiltered (no extra indexes needed).
+    match /{path=**}/activity/{docId} { allow read: if isAdmin(); }
+    match /{path=**}/leaveCard/{docId} { allow read: if isAdmin(); }
+    match /{path=**}/leaveCardEntries/{entryId} { allow read: if isAdmin(); }
+
+    // -------------------------------------------------------------- documents
+    function supportedKind(kind) { return kind in ['school-reports', 'school-materials', 'hr-matters']; }
     function folderAt(id) { return get(/databases/$(database)/documents/documentFolders/$(id)).data; }
 
     // Folder links are rendered as links and used in Google Drive queries, so
@@ -23,17 +169,6 @@ service cloud.firestore {
     // HR folders and their submissions are private to the assigned staff member and administrators.
     function canReadFolder() {
       return isStaff() && (resource.data.kind != 'hr-matters' || isAdmin() || resource.data.staffUid == request.auth.uid);
-    }
-
-    match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      // Account creation, role changes, and deletion are performed by AuditLog.gs.
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'username'])
-        && boundedString(request.resource.data.displayName, 100)
-        && (!('username' in request.resource.data) || boundedString(request.resource.data.username, 100));
-      allow create, delete: if false;
     }
 
     // Sections group School Reports and School Materials. HR folders are grouped by staff member instead.
@@ -56,10 +191,7 @@ service cloud.firestore {
         && supportedKind(request.resource.data.kind)
         && request.resource.data.sectionId is string
         && validFolderFields(request.resource.data)
-        && ((request.resource.data.kind == 'hr-matters'
-              && request.resource.data.staffUid is string
-              && request.resource.data.staffUid.matches('[A-Za-z0-9]{1,128}')
-              && exists(/databases/$(database)/documents/users/$(request.resource.data.staffUid)))
+        && ((request.resource.data.kind == 'hr-matters' && userExists(request.resource.data.staffUid))
           || (request.resource.data.kind != 'hr-matters'
               && get(/databases/$(database)/documents/documentSections/$(request.resource.data.sectionId)).data.kind == request.resource.data.kind));
       allow update: if isAdmin()
@@ -94,6 +226,78 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ------------------------------------------------------ leaveApplications
+    // CS Form No. 6. A shared queue across staff, so it stays top-level.
+
+    // A teacher's application must use the group the admin assigned (teacher when none is set).
+    function hasLeaveGroup(uid, group) {
+      let path = /databases/$(database)/documents/users/$(uid)/leaveCard/settings;
+      return (!exists(path) && group == 'teacher') || (exists(path) && get(path).data.group == group);
+    }
+
+    function validLeaveApplication(data) {
+      return data.keys().hasOnly(['staffUid', 'staffName', 'group', 'position', 'salary', 'type', 'othersType', 'chargeTo',
+          'dateFiled', 'from', 'to', 'days', 'inclusiveDates', 'where', 'place', 'sickWhere', 'illness', 'womenIllness',
+          'studyType', 'otherPurpose', 'commutation', 'remarks', 'status', 'payDays', 'noPayDays', 'otherDays',
+          'disapprovalReason', 'actionDate', 'actionBy', 'createdBy', 'createdAt', 'updatedAt'])
+        && userExists(data.staffUid)
+        && boundedString(data.staffName, 100)
+        && leaveGroup(data.group)
+        && isText(data.position, 120) && isText(data.salary, 40)
+        && data.type in ['Vacation Leave', 'Mandatory/Forced Leave', 'Sick Leave', 'Maternity Leave', 'Paternity Leave',
+          'Special Privilege Leave', 'Solo Parent Leave', 'Study Leave', '10-Day VAWC Leave', 'Rehabilitation Privilege',
+          'Special Leave Benefits for Women', 'Special Emergency (Calamity) Leave', 'Wellness Leave', 'Others']
+        && isText(data.othersType, 120)
+        && data.chargeTo in ['VL', 'SL', 'None']
+        && isDay(data.dateFiled) && isDay(data.from) && isDay(data.to) && data.to >= data.from
+        && data.days is number && data.days > 0 && data.days <= 366
+        && isText(data.inclusiveDates, 120)
+        && data.where in ['', 'Within the Philippines', 'Abroad'] && isText(data.place, 120)
+        && data.sickWhere in ['', 'In Hospital', 'Out Patient'] && isText(data.illness, 120)
+        && isText(data.womenIllness, 120)
+        && data.studyType in ['', "Completion of Master's Degree", 'BAR/Board Examination Review']
+        && data.otherPurpose in ['', 'Monetization of Leave Credits', 'Terminal Leave']
+        && data.commutation in ['', 'Not Requested', 'Requested']
+        && isText(data.remarks, 500)
+        && leaveStatus(data.status)
+        && isText(data.payDays, 20) && isText(data.noPayDays, 20) && isText(data.otherDays, 60)
+        && isText(data.disapprovalReason, 300) && isOptDay(data.actionDate) && isText(data.actionBy, 100)
+        && data.createdBy is string && data.createdAt is int && data.updatedAt is int;
+    }
+
+    match /leaveApplications/{applicationId} {
+      // Queries by staff must filter on staffUid == their uid.
+      allow read: if isAdmin() || (isStaff() && resource.data.staffUid == request.auth.uid);
+      // Staff file only for themselves, as Pending, with no action fields filled in.
+      allow create: if validLeaveApplication(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && (isAdmin()
+          || (isStaff()
+            && request.resource.data.staffUid == request.auth.uid
+            && request.resource.data.staffName == profile().displayName
+            && hasLeaveGroup(request.auth.uid, request.resource.data.group)
+            && request.resource.data.status == 'Pending'
+            && request.resource.data.payDays == '' && request.resource.data.noPayDays == ''
+            && request.resource.data.otherDays == '' && request.resource.data.disapprovalReason == ''
+            && request.resource.data.actionDate == '' && request.resource.data.actionBy == ''));
+      // Admins edit and act on applications; the owner and creation stamp never change.
+      // The applicant may only cancel their own pending application.
+      allow update: if (isAdmin()
+          && validLeaveApplication(request.resource.data)
+          && request.resource.data.staffUid == resource.data.staffUid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt)
+        || (isStaff()
+          && resource.data.staffUid == request.auth.uid
+          && resource.data.status == 'Pending'
+          && request.resource.data.status == 'Cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && request.resource.data.updatedAt is int);
+      allow delete: if isAdmin();
+    }
+
+    // Everything else, including the retired leaveProfiles, leaveCardEntries
+    // and leaveSettings collections, is closed.
     match /{document=**} { allow read, write: if false; }
   }
 }

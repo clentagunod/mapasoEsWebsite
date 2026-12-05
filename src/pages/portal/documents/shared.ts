@@ -1,7 +1,9 @@
+import { config } from '../../../config/config';
 import { patternError } from '../../../lib/documentNaming';
 import type { DocumentFolder } from '../../../lib/documentStore';
 
-export const DEFAULT_FOLDER_COLOR = '#527a31';
+/** Starting color for new folders. Saved folders keep their own color. */
+export const DEFAULT_FOLDER_COLOR = config.theme.primary;
 
 /** Editable fields of the folder dialog. Where the folder belongs is tracked by the page. */
 export interface FolderDraft {

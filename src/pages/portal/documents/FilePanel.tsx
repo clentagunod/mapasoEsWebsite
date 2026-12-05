@@ -16,11 +16,20 @@ interface FilePanelProps {
   onDownload: (file: DriveFile) => void;
   onDelete: (file: DriveFile) => void;
   onZip: () => void;
+  /** Drive subfolders at the current level. Pass with the handlers below to allow browsing. */
+  subfolders?: DriveFile[];
+  /** Subfolders opened below `folder`, outermost first. */
+  trail?: DriveFile[];
+  onOpenSubfolder?: (subfolder: DriveFile) => void;
+  /** Jumps back to a trail entry. -1 is the folder itself. */
+  onTrail?: (index: number) => void;
 }
 
-export function FilePanel({ folder, files, loading, canManage, zipping, ...actions }: FilePanelProps) {
+export function FilePanel({ folder, files, loading, canManage, zipping, subfolders = [], trail = [], ...actions }: FilePanelProps) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [folder.id]);
+  const { onOpenSubfolder, onTrail } = actions;
+  const levelName = trail.length ? trail[trail.length - 1].name : folder.name;
 
   return (
     <section ref={panel} className="file-panel" style={{ '--folder-color': folder.color } as CSSProperties} aria-label={`Files in ${folder.name}`}>
@@ -41,15 +50,51 @@ export function FilePanel({ folder, files, loading, canManage, zipping, ...actio
         </div>
       </header>
 
+      {trail.length > 0 && onTrail && (
+        <nav className="file-trail" aria-label="Folder path">
+          <ol>
+            <li><button type="button" className="file-trail-link" onClick={() => onTrail(-1)}>{folder.name}</button></li>
+            {trail.map((item, index) => (
+              <li key={item.id}>
+                <Icon name="chevronRight" size={14} />
+                {index === trail.length - 1
+                  ? <span aria-current="location">{item.name}</span>
+                  : <button type="button" className="file-trail-link" onClick={() => onTrail(index)}>{item.name}</button>}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
+
       {loading ? (
         <p className="panel-empty"><span className="spinner spinner-small" aria-hidden="true" /> Connecting to Google Drive…</p>
-      ) : files.length ? (
+      ) : files.length || (subfolders.length && onOpenSubfolder) ? (
         <div className="table-scroll">
           <table className="file-table">
+            <caption className="sr-only">Contents of {levelName}</caption>
             <thead>
               <tr><th scope="col">Name</th><th scope="col">Modified</th><th scope="col">Size</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
+              {onOpenSubfolder && subfolders.map((subfolder) => (
+                <tr key={subfolder.id} className="file-row-folder">
+                  <td>
+                    <button type="button" className="file-name file-folder-link" onClick={() => onOpenSubfolder(subfolder)}>
+                      <span className="file-badge file-badge-folder" aria-hidden="true"><Icon name="folder" size={16} /></span>
+                      <span title={subfolder.name}>{subfolder.name}</span>
+                    </button>
+                  </td>
+                  <td>{subfolder.modifiedTime ? new Date(subfolder.modifiedTime).toLocaleDateString() : '—'}</td>
+                  <td>Folder</td>
+                  <td>
+                    <div className="row-actions">
+                      <button className="icon-button" type="button" onClick={() => onOpenSubfolder(subfolder)} title="Open folder">
+                        <Icon name="chevronRight" size={17} label={`Open ${subfolder.name}`} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {files.map((file) => (
                 <tr key={file.id}>
                   <td>
@@ -81,7 +126,7 @@ export function FilePanel({ folder, files, loading, canManage, zipping, ...actio
           </table>
         </div>
       ) : (
-        <p className="panel-empty">This folder has no files yet.</p>
+        <p className="panel-empty">{trail.length ? 'This subfolder is empty.' : 'This folder has no files yet.'}</p>
       )}
     </section>
   );

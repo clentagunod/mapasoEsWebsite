@@ -4,3 +4,5 @@ dist
 .env.local
 .firebase
 GOOGLE-SETUP.md
+docs/
+FORM 6.xls

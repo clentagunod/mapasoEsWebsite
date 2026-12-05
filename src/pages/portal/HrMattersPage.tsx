@@ -18,6 +18,9 @@ import { FolderCard } from './documents/FolderCard';
 import { FolderDialog } from './documents/FolderDialog';
 import { draftFromFolder, emptyFolderDraft, errorText, folderFieldsFromDraft, type FolderDraft } from './documents/shared';
 import { useFolderWorkspace } from './documents/useFolderWorkspace';
+import { LeaveFormDialog } from './leave/LeaveFormDialog';
+import { LeaveStatusPanel } from './leave/LeaveStatusPanel';
+import { byNewest, useLeaveData } from './leave/useLeaveData';
 
 const KIND = 'hr-matters';
 /** List key for folders whose staff account no longer exists. */
@@ -79,11 +82,13 @@ export function HrMattersPage() {
   const [editing, setEditing] = useState<DocumentFolder | null>(null);
   const [draft, setDraft] = useState<FolderDraft>(emptyFolderDraft);
   const [dialogError, setDialogError] = useState('');
+  const [leaveFormOpen, setLeaveFormOpen] = useState(false);
+  const leave = useLeaveData(profile, isAdmin);
 
   const people: Person[] = isAdmin ? staff : profile ? [profile] : [];
   const nameOf = (uid?: string) => people.find((person) => person.uid === uid)?.displayName ?? 'Unassigned';
 
-  const workspace = useFolderWorkspace({ kind: KIND, profile, isAdmin, groupLabel: (folder) => nameOf(folder.staffUid) });
+  const workspace = useFolderWorkspace({ kind: KIND, profile, isAdmin, groupLabel: (folder) => nameOf(folder.staffUid), browseSubfolders: true });
   const { setError, setNotice, closeFolder } = workspace;
 
   // Staff see only their own folders; the query must match firestore.rules.
@@ -212,6 +217,10 @@ export function HrMattersPage() {
           <FilePanel
             folder={active}
             files={workspace.files}
+            subfolders={workspace.subfolders}
+            trail={workspace.trail}
+            onOpenSubfolder={(subfolder) => void workspace.openSubfolder(subfolder)}
+            onTrail={(index) => void workspace.goToLevel(index)}
             loading={workspace.loadingFiles}
             canManage={isAdmin}
             zipping={workspace.zipping}
@@ -226,10 +235,22 @@ export function HrMattersPage() {
     );
   }
 
-  const newFolderButton = isAdmin && currentPerson && (
-    <button className="button button-small" type="button" onClick={() => openFolderDialog()}>
-      <Icon name="plus" size={16} /> New folder
-    </button>
+  const profileActions = currentPerson && (
+    <div className="hr-profile-actions">
+      {isAdmin && (
+        <button className="button button-small button-outline" type="button" onClick={() => openFolderDialog()}>
+          <Icon name="plus" size={16} /> New folder
+        </button>
+      )}
+      <button className="button button-small" type="button" onClick={() => setLeaveFormOpen(true)}>
+        <Icon name="calendar" size={16} /> File leave
+      </button>
+    </div>
+  );
+
+  const personLeave = useMemo(
+    () => leave.applications.filter((item) => item.staffUid === currentUid).sort(byNewest),
+    [leave.applications, currentUid],
   );
 
   let detail: ReactNode;
@@ -248,11 +269,20 @@ export function HrMattersPage() {
   } else if (currentPerson) {
     detail = (
       <section className="panel hr-detail" aria-label={`Personnel files of ${currentPerson.displayName}`}>
-        <StaffProfile person={currentPerson} folderCount={currentFolders.length} actions={newFolderButton} />
+        <StaffProfile person={currentPerson} folderCount={currentFolders.length} actions={profileActions} />
+        <LeaveStatusPanel
+          staffUid={currentPerson.uid}
+          group={leave.profileOf(currentPerson.uid).group}
+          balances={leave.balancesOf(currentPerson.uid)}
+          applications={personLeave}
+          loading={leave.loading}
+          error={leave.error}
+        />
+        <h3 className="hr-section-title">Personnel folders</h3>
         {!isAdmin && (
           <p className="alert alert-info">
             <Icon name="info" size={18} />
-            <span>Your personnel files are managed by the school administrator. You can preview and download them.</span>
+            <span>Your personnel files are managed by the school administrator. You can open the folders and subfolders, and preview or download files.</span>
           </p>
         )}
         {renderFolders(
@@ -266,7 +296,7 @@ export function HrMattersPage() {
   }
 
   return (
-    <PageTemplate title="HR Matters" description={isAdmin ? 'Personnel folders for each staff member.' : 'Your personnel files.'}>
+    <PageTemplate title="Personnel Records" description={isAdmin ? 'Personnel folders for each staff member.' : 'Your personnel files.'}>
       <div className="documents">
         <DriveSetupNotice />
         {workspace.error && <p className="alert alert-error" role="alert"><Icon name="alert" size={18} /><span>{workspace.error}</span></p>}
@@ -333,6 +363,20 @@ export function HrMattersPage() {
         onSubmit={() => void saveFolder()}
         onClose={() => { setDialogOpen(false); setEditing(null); }}
       />
+
+      {profile && (
+        <LeaveFormDialog
+          open={leaveFormOpen}
+          people={people}
+          staffUid={currentPerson?.uid}
+          editing={null}
+          isAdmin={isAdmin}
+          actor={profile}
+          data={leave}
+          onSaved={setNotice}
+          onClose={() => setLeaveFormOpen(false)}
+        />
+      )}
 
       {workspace.preview && <FilePreview file={workspace.preview} onClose={workspace.closePreview} />}
     </PageTemplate>

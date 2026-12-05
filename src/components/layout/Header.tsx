@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { publicNav } from '../../config/navigation';
-import { Brand } from '../ui/Brand';
 import { Icon } from '../ui/Icon';
 import { NavDropdown } from './NavDropdown';
 
@@ -29,7 +28,6 @@ export function Header() {
   return (
     <header className={scrolled ? 'header is-scrolled' : 'header'}>
       <div className="header-inner">
-        <Brand />
         <button
           type="button"
           className="menu-toggle"

@@ -4,9 +4,11 @@
  * be embedded in a cross-origin iframe, and ContentService responses are
  * opaque to fetch, so the POST itself only needs to save the ticket.
  */
+import { randomUUID } from './randomId';
+
 export function callAppsScript<T>(endpoint: string, payload: Record<string, unknown>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const nonce = crypto.randomUUID();
+    const nonce = randomUUID();
     const callbackName = `__gasResponse_${nonce.replace(/-/g, '')}`;
     const frame = document.createElement('iframe');
     const form = document.createElement('form');
