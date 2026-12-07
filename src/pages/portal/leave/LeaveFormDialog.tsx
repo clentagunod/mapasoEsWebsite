@@ -6,11 +6,11 @@ import {
   hasVacationLeave, leaveGroupLabel, signatoryLabel,
   type ChargeTo, type LeaveApplication, type LeaveApplicationDraft, type LeaveGroup, type LeaveType,
 } from '../../../features/leave/types';
-import { countWorkdays, defaultChargeTo, signatoryChain, today } from '../../../lib/leaveCredits';
+import { countWorkdays, defaultChargeTo, formatRange, signatoryChain, today } from '../../../lib/leaveCredits';
 import { createLeaveApplication, updateLeaveApplication } from '../../../lib/leaveStore';
 import { errorText } from '../documents/shared';
 import { auditLeave } from './leaveAudit';
-import { daysText, useModalDialog, type LeavePerson } from './shared';
+import { daysText, leaveGroupOf, namePartsOf, useModalDialog, type LeavePerson } from './shared';
 import type { LeaveData } from './useLeaveData';
 
 interface LeaveFormDialogProps {
@@ -33,7 +33,7 @@ const VACATION_DETAILS: LeaveType[] = ['Vacation Leave', 'Special Privilege Leav
 function blankDraft(person: LeavePerson | undefined, group: LeaveGroup): LeaveApplicationDraft {
   const type: LeaveType = hasVacationLeave(group) ? 'Vacation Leave' : 'Sick Leave';
   return {
-    staffUid: person?.uid ?? '', staffName: person?.displayName ?? '', group, position: person?.rank ?? '', salary: '',
+    staffUid: person?.uid ?? '', staffName: person?.displayName ?? '', staffNameParts: namePartsOf(person), group, position: person?.position ?? '', salary: person?.salary ?? '',
     type, othersType: '', chargeTo: defaultChargeTo(type, group), dateFiled: today(), from: '', to: '', days: 0,
     inclusiveDates: '', where: '', place: '', sickWhere: '', illness: '', womenIllness: '', studyType: '', otherPurpose: '',
     commutation: 'Not Requested', remarks: '', status: 'Pending', payDays: '', noPayDays: '', otherDays: '',
@@ -63,8 +63,8 @@ function tidy(draft: LeaveApplicationDraft): LeaveApplicationDraft {
 
 function validate(draft: LeaveApplicationDraft): string {
   if (!draft.staffUid) return 'Choose the staff member.';
-  if (!draft.from || !draft.to) return 'Enter the first and last day of the leave.';
-  if (draft.to < draft.from) return 'The last day is before the first day.';
+  if (!draft.from || !draft.to) return 'Enter the From and To dates of the leave.';
+  if (draft.to < draft.from) return 'The To date is before the From date.';
   if (!(draft.days > 0) || draft.days > 366) return 'Enter the number of working days (more than 0, at most 366).';
   if (draft.type === 'Others' && !draft.othersType.trim()) return 'Type the kind of leave on the "Others" line, e.g. CTO.';
   return '';
@@ -77,25 +77,36 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
   const [busy, setBusy] = useState(false);
   const { profileOf, balancesOf, signatories } = data;
 
+  /**
+   * Admins get the saved form, or a guess from the position when none is saved.
+   * Staff filing for themselves must use the saved form (Teacher when none), as firestore.rules require.
+   */
+  const groupFor = (person: LeavePerson | undefined): LeaveGroup => {
+    if (!person) return 'teacher';
+    const profile = profileOf(person.uid);
+    return isAdmin ? leaveGroupOf(person, profile) : profile.group;
+  };
+
   // Reset the form each time it opens.
   useEffect(() => {
     if (!open) return;
     setError('');
     if (editing) { setDraft(draftOf(editing)); return; }
     const person = people.find((item) => item.uid === staffUid) ?? people[0];
-    setDraft(blankDraft(person, person ? profileOf(person.uid).group : 'teacher'));
+    setDraft(blankDraft(person, groupFor(person)));
     // Runs only when the dialog opens, so live data updates never wipe what the user typed.
   }, [open, editing]);
 
   const set = <K extends keyof LeaveApplicationDraft>(key: K, value: LeaveApplicationDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
+  /** Fills the person's name, position, salary and leave form from their account. */
   function changePerson(uid: string) {
     const person = people.find((item) => item.uid === uid);
-    const group = profileOf(uid).group;
+    const group = groupFor(person);
     setDraft((current) => ({
-      ...current, staffUid: uid, staffName: person?.displayName ?? '', position: person?.rank ?? '', group,
-      chargeTo: defaultChargeTo(current.type, group),
+      ...current, staffUid: uid, staffName: person?.displayName ?? '', staffNameParts: namePartsOf(person),
+      position: person?.position ?? '', salary: person?.salary ?? '', group, chargeTo: defaultChargeTo(current.type, group),
     }));
   }
 
@@ -122,7 +133,7 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
     const clean = tidy(draft);
     // Staff file a request only; the action fields are the administrator's.
     const payload: LeaveApplicationDraft = isAdmin ? clean : {
-      ...clean, staffUid: actor.uid, staffName: actor.displayName, group: profileOf(actor.uid).group, status: 'Pending',
+      ...clean, staffUid: actor.uid, staffName: actor.displayName, staffNameParts: namePartsOf(actor), group: profileOf(actor.uid).group, status: 'Pending',
       payDays: '', noPayDays: '', otherDays: '', disapprovalReason: '', actionDate: '', actionBy: '',
     };
     setBusy(true); setError('');
@@ -148,6 +159,9 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
   const showVl = hasVacationLeave(draft.group);
   const available = draft.chargeTo === 'VL' ? balance?.vl : draft.chargeTo === 'SL' ? balance?.sl : undefined;
   const chain = signatoryChain(draft.group, draft.days);
+  // Typed inclusive dates mean the days are not one range, so the weekday count of From–To is likely too high.
+  const rangeCount = draft.from && draft.to && draft.to >= draft.from ? countWorkdays(draft.from, draft.to) : 0;
+  const rangeDays = draft.inclusiveDates.trim() && rangeCount > 0 && draft.days === rangeCount ? rangeCount : null;
   const signer = (key: keyof typeof signatoryLabel) =>
     signatories[key].name ? `${signatories[key].name}, ${signatories[key].position || signatoryLabel[key]}` : `${signatoryLabel[key]} (name not set)`;
 
@@ -182,7 +196,10 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
             )}
             {isAdmin ? (
               <label className="field">
-                <span>Leave form <small>Sets the signatories</small></span>
+                <span>
+                  Leave form{' '}
+                  <small>{!editing && draft.staffUid && !profileOf(draft.staffUid).updatedAt ? 'From the position; no leave settings saved' : 'Sets the signatories'}</small>
+                </span>
                 <select value={draft.group} onChange={(event) => changeGroup(event.target.value as LeaveGroup)}>
                   {LEAVE_GROUPS.map((group) => <option key={group} value={group}>{leaveGroupLabel(group)}</option>)}
                 </select>
@@ -248,11 +265,11 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
             <legend>6.C Working days applied for</legend>
             <div className="form-grid form-grid-3">
               <label className="field">
-                <span>First day</span>
+                <span>From</span>
                 <input type="date" value={draft.from} onChange={(event) => changeDates('from', event.target.value)} required />
               </label>
               <label className="field">
-                <span>Last day</span>
+                <span>To</span>
                 <input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => changeDates('to', event.target.value)} required />
               </label>
               <label className="field">
@@ -263,8 +280,16 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
             <p className="field-hint">Weekdays are counted automatically. Change the number for holidays or half days.</p>
             <label className="field">
               <span>Inclusive dates as printed <small>Optional, for days that are not one range</small></span>
-              <input value={draft.inclusiveDates} onChange={(event) => set('inclusiveDates', event.target.value)} maxLength={120} placeholder="e.g. 12/02-04, 07, 09-11/2026" />
+              <input value={draft.inclusiveDates} onChange={(event) => set('inclusiveDates', event.target.value)} maxLength={120} placeholder="e.g. 12/02-04, 07, 09-11/2026" aria-describedby={rangeDays !== null ? 'leave-days-check' : undefined} />
             </label>
+            {rangeDays !== null && (
+              <p className="field-hint" id="leave-days-check" role="status">
+                <strong className="text-warning">
+                  Check working days: {daysText(rangeDays)} counts every weekday from {formatRange(draft.from, draft.to)}.
+                  These dates only change what is printed, so enter the days actually taken in Working days.
+                </strong>
+              </p>
+            )}
           </fieldset>
 
           <fieldset className="form-section">
@@ -331,43 +356,49 @@ export function LeaveFormDialog({ open, people, staffUid, editing, isAdmin, acto
             </label>
           </fieldset>
 
-          {isAdmin && (
-            <fieldset className="form-section">
-              <legend>7. Action on application</legend>
-              <div className="form-grid">
-                <label className="field">
-                  <span>Status</span>
-                  <select value={draft.status} onChange={(event) => set('status', event.target.value as typeof draft.status)}>
-                    {LEAVE_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Date of action</span>
-                  <input type="date" value={draft.actionDate} onChange={(event) => set('actionDate', event.target.value)} />
-                </label>
-              </div>
-              <div className="form-grid form-grid-3">
-                <label className="field">
-                  <span>7.C Days with pay</span>
-                  <input value={draft.payDays} onChange={(event) => set('payDays', event.target.value)} maxLength={20} />
-                </label>
-                <label className="field">
-                  <span>Days without pay</span>
-                  <input value={draft.noPayDays} onChange={(event) => set('noPayDays', event.target.value)} maxLength={20} />
-                </label>
-                <label className="field">
-                  <span>Others (specify)</span>
-                  <input value={draft.otherDays} onChange={(event) => set('otherDays', event.target.value)} maxLength={60} />
-                </label>
-              </div>
-              {draft.status === 'Disapproved' && (
-                <label className="field">
-                  <span>Disapproved due to</span>
-                  <input value={draft.disapprovalReason} onChange={(event) => set('disapprovalReason', event.target.value)} maxLength={300} />
-                </label>
-              )}
-            </fieldset>
-          )}
+          {/* Staff see this section locked; submit() also clears it for them and firestore.rules enforce it. */}
+          <fieldset className="form-section" disabled={!isAdmin} aria-describedby="leave-action-notice">
+            <legend>7. Action on application</legend>
+            <p className="alert alert-info" id="leave-action-notice">
+              <Icon name="lock" size={18} />
+              <span>
+                <strong>This section is for the Action Officer only.</strong>
+                {!isAdmin && ' The school administrator fills it in after you send the application.'}
+              </span>
+            </p>
+            <div className="form-grid">
+              <label className="field">
+                <span>Status</span>
+                <select value={draft.status} onChange={(event) => set('status', event.target.value as typeof draft.status)}>
+                  {LEAVE_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span>Date of action</span>
+                <input type="date" value={draft.actionDate} onChange={(event) => set('actionDate', event.target.value)} />
+              </label>
+            </div>
+            <div className="form-grid form-grid-3">
+              <label className="field">
+                <span>7.C Days with pay</span>
+                <input value={draft.payDays} onChange={(event) => set('payDays', event.target.value)} maxLength={20} />
+              </label>
+              <label className="field">
+                <span>Days without pay</span>
+                <input value={draft.noPayDays} onChange={(event) => set('noPayDays', event.target.value)} maxLength={20} />
+              </label>
+              <label className="field">
+                <span>Others (specify)</span>
+                <input value={draft.otherDays} onChange={(event) => set('otherDays', event.target.value)} maxLength={60} />
+              </label>
+            </div>
+            {draft.status === 'Disapproved' && (
+              <label className="field">
+                <span>Disapproved due to</span>
+                <input value={draft.disapprovalReason} onChange={(event) => set('disapprovalReason', event.target.value)} maxLength={300} />
+              </label>
+            )}
+          </fieldset>
 
           <div className="leave-chain" aria-label="Signatories on the printed form">
             <strong>Signs the printed form</strong>

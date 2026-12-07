@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import type { DocumentFolder } from '../../../lib/documentStore';
+import { formatDay } from '../../../lib/leaveCredits';
 import type { FolderNotice } from './shared';
 
 interface FolderCardProps {
@@ -56,6 +57,11 @@ export function FolderCard(props: FolderCardProps) {
         <span className="folder-text">
           <strong>{folder.name}</strong>
           <small>{subtitle(props)}</small>
+          {folder.kind === 'school-reports' && folder.required && (
+            <small className="folder-required">
+              <Icon name="clock" size={14} /> Required{folder.dueDate ? ` · due ${formatDay(folder.dueDate)}` : ''}
+            </small>
+          )}
         </span>
       </button>
 

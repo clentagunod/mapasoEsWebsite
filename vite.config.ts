@@ -9,7 +9,7 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: [
-      '192.168.1.155'
+      '1895-180-191-235-19.ngrok-free.app'
     ],
     headers: { 'Cross-Origin-Opener-Policy': 'same-origin-allow-popups' },
   }

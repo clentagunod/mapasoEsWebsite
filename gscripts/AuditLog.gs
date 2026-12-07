@@ -71,6 +71,15 @@ const AUDIT_ACTIONS = [
   "LEAVE_CARD_UPDATE",
   "LEAVE_CARD_DELETE",
   "LEAVE_SIGNATORIES_UPDATE",
+  "PROPERTY_ADD",
+  "PROPERTY_UPDATE",
+  "PROPERTY_DELETE",
+  "PROPERTY_IMPORT",
+  "PROPERTY_RETURN",
+  "PROPERTY_TRANSFER",
+  "PROPERTY_DISPOSE",
+  "PROPERTY_SETTINGS_UPDATE",
+  "PERSONNEL_STATUS_UPDATE",
 ];
 const AUDIT_STAFF_ACTIONS = [
   "LEARNER_ADD",
@@ -116,6 +125,15 @@ const AUDIT_ADMIN_ACTIONS = [
   "LEAVE_CARD_UPDATE",
   "LEAVE_CARD_DELETE",
   "LEAVE_SIGNATORIES_UPDATE",
+  "PROPERTY_ADD",
+  "PROPERTY_UPDATE",
+  "PROPERTY_DELETE",
+  "PROPERTY_IMPORT",
+  "PROPERTY_RETURN",
+  "PROPERTY_TRANSFER",
+  "PROPERTY_DISPOSE",
+  "PROPERTY_SETTINGS_UPDATE",
+  "PERSONNEL_STATUS_UPDATE",
 ];
 const AUDIT_SAFE_FIELDS = [
   "schoolYear",
@@ -271,8 +289,11 @@ function manageFirebaseUser_(auth, mode, body) {
   const email = auditText_(input.email, 254).toLowerCase();
   const role = auditText_(input.role, 32);
   const photoURL = userPhotoPath_(input.photoURL);
-  const rank = auditText_(input.rank, 120);
+  // "position" replaced "rank"; older portal builds still send rank.
+  const position = auditText_(input.position != null ? input.position : input.rank, 120);
   const advisory = auditText_(input.advisory, 120);
+  // Monthly salary for CS Form 6. Pay data: never written to the audit sheet.
+  const salary = auditText_(input.salary, 40);
   const designation = Array.isArray(input.designation)
     ? input.designation.slice(0, 20).map(function (item) { return auditText_(item, 120); }).filter(Boolean)
     : [];
@@ -298,12 +319,12 @@ function manageFirebaseUser_(auth, mode, body) {
   const profile = {
     email: email, username: username, displayName: username,
     firstName: name.firstName, middleInitial: name.middleInitial, lastName: name.lastName, role: role,
-    photoURL: photoURL, rank: rank, advisory: advisory, designation: designation,
+    photoURL: photoURL, position: position, salary: salary, advisory: advisory, designation: designation,
     updatedAt: now,
   };
   if (mode === "create") profile.createdAt = now;
   try {
-    writeFirestoreProfile_(uid, profile);
+    writeFirestoreProfile_(uid, profile, ["rank"]);
   } catch (error) {
     if (mode === "create") {
       try { deleteFirebaseAuthUser_(uid); } catch (ignored) {}
@@ -412,9 +433,11 @@ function firestoreValue_(value) {
   return { stringValue: String(value) };
 }
 
-function writeFirestoreProfile_(uid, profile) {
+// Fields named in removeFields are in the update mask but not in the body,
+// which tells Firestore to delete them (e.g. the retired "rank").
+function writeFirestoreProfile_(uid, profile, removeFields) {
   const project = encodeURIComponent(auditProperty_("FIRESTORE_PROJECT_ID"));
-  const masks = Object.keys(profile).map(function (key) { return "updateMask.fieldPaths=" + encodeURIComponent(key); }).join("&");
+  const masks = Object.keys(profile).concat(removeFields || []).map(function (key) { return "updateMask.fieldPaths=" + encodeURIComponent(key); }).join("&");
   const fields = {};
   Object.keys(profile).forEach(function (key) { fields[key] = firestoreValue_(profile[key]); });
   const url = "https://firestore.googleapis.com/v1/projects/" + project + "/databases/(default)/documents/users/" + encodeURIComponent(uid) + "?" + masks;
@@ -739,6 +762,10 @@ const AUDIT_ADMIN_FIELDS = [
   "activeTemplate", "gradeTemplates", "attendanceMonths", "attendanceRows", "id",
   "mode", "restored", "removed", "skipped", "kind", "sectionTitle", "folderName", "fileName", "mimeType", "size",
   "group", "chargeTo", "date", "particulars", "creditAsOf", "accrual", "changed",
+  // Property Custodian events.
+  "propertyNo", "article", "officer", "condition", "count", "purpose",
+  // Personnel Records events.
+  "effectiveDate",
 ];
 
 function auditPhotoURL_(value) {
@@ -775,7 +802,7 @@ function auditValue_(value, action) {
 
 function auditSheet_(value) {
   const label = auditText_(value, 100);
-  return /^(learners|dropout|transferredOut|users|sections|schoolYears|settings|enrollment|audit|documentSections|documentFolders|documentSubmissions|leaveApplications|leaveProfiles|leaveCardEntries|leaveSettings)([_a-zA-Z0-9-]*)$/i.test(
+  return /^(learners|dropout|transferredOut|users|sections|schoolYears|settings|enrollment|audit|documentSections|documentFolders|documentSubmissions|leaveApplications|leaveProfiles|leaveCardEntries|leaveSettings|propertyItems|propertySettings|personnel)([_a-zA-Z0-9-]*)$/i.test(
     label,
   )
     ? label

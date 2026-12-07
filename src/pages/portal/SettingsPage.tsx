@@ -138,8 +138,12 @@ function UserEditor({ open, editing, draft, setDraft, canAssignDeveloper, error,
               </select>
             </label>
             <label className="field">
-              <span>Rank <small>Optional</small></span>
-              <input value={draft.rank ?? ''} onChange={(e) => setDraft({ ...draft, rank: e.target.value })} maxLength={120} />
+              <span>Position <small>Optional</small></span>
+              <input value={draft.position ?? ''} onChange={(e) => setDraft({ ...draft, position: e.target.value })} maxLength={120} placeholder="e.g. Teacher III" />
+            </label>
+            <label className="field">
+              <span>Monthly salary <small>Optional, fills the leave form</small></span>
+              <input value={draft.salary ?? ''} onChange={(e) => setDraft({ ...draft, salary: e.target.value })} maxLength={40} inputMode="decimal" placeholder="e.g. 30,024.00" autoComplete="off" />
             </label>
             <label className="field">
               <span>Advisory <small>Optional</small></span>
@@ -266,7 +270,7 @@ export function SettingsPage() {
     setEditing(user ?? null);
     setEditorError(''); setBanner(null);
     setDraft(user
-      ? { uid: user.uid, ...(user.nameParts ?? guessNameParts(user.displayName)), email: user.email, role: user.role, photoURL: user.photoURL ?? '', rank: user.rank ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
+      ? { uid: user.uid, ...(user.nameParts ?? guessNameParts(user.displayName)), email: user.email, role: user.role, photoURL: user.photoURL ?? '', position: user.position ?? '', salary: user.salary ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
       : { ...blank, designation: [''] });
     setEditorOpen(true);
   }
@@ -459,7 +463,7 @@ export function SettingsPage() {
                         </span>
                       </td>
                       <td><span className={`role-badge role-${user.role}`}>{roleName(user.role)}</span></td>
-                      <td className="muted">{[user.rank, user.advisory, ...(user.designation ?? [])].filter(Boolean).join(', ') || '—'}</td>
+                      <td className="muted">{[user.position, user.advisory, ...(user.designation ?? [])].filter(Boolean).join(', ') || '—'}</td>
                       <td className="muted nowrap">
                         {(() => {
                           const seen = sessions.get(user.uid)?.lastSeenAt ?? 0;

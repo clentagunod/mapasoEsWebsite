@@ -1,9 +1,18 @@
 import { useEffect, useRef } from 'react';
 import type { UserProfile } from '../../../features/auth/types';
-import type { LeaveApplication, LeaveStatus } from '../../../features/leave/types';
+import { groupFromPosition, type LeaveApplication, type LeaveGroup, type LeaveProfile, type LeaveStatus } from '../../../features/leave/types';
+import { guessNameParts, type NameParts } from '../../../lib/personName';
 
 /** Who a leave record can belong to: a managed staff account or the signed-in user. */
-export type LeavePerson = Pick<UserProfile, 'uid' | 'displayName' | 'rank'>;
+export type LeavePerson = Pick<UserProfile, 'uid' | 'displayName' | 'position' | 'salary' | 'nameParts'>;
+
+/** The form saved in the person's leave settings, or a guess from their position when none is saved yet. */
+export const leaveGroupOf = (person: LeavePerson | undefined, profile: LeaveProfile): LeaveGroup =>
+  profile.updatedAt ? profile.group : groupFromPosition(person?.position);
+
+/** The stored name parts, or a guess from the full name for accounts saved before the split. */
+export const namePartsOf = (person: LeavePerson | undefined): NameParts =>
+  person?.nameParts ?? guessNameParts(person?.displayName ?? '');
 
 const STATUS_CLASS: Record<LeaveStatus, string> = {
   Pending: 'tag tag-accent',

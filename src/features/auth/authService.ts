@@ -2,6 +2,7 @@ import { signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../lib/firebase';
 import { paths } from '../../lib/firestorePaths';
+import { readNameParts, readPosition, readSalary } from '../../lib/userFields';
 import { ENABLED_ROLES, USER_ROLES, type UserProfile, type UserRole } from './types';
 
 const isRole = (value: unknown): value is UserRole => USER_ROLES.includes(value as UserRole);
@@ -17,7 +18,9 @@ export async function fetchProfile(user: User): Promise<UserProfile | null> {
     displayName: typeof data.displayName === 'string' ? data.displayName : (user.email ?? 'User'),
     role: data.role,
     photoURL: typeof data.photoURL === 'string' ? data.photoURL : undefined,
-    rank: typeof data.rank === 'string' ? data.rank : undefined,
+    position: readPosition(data),
+    salary: readSalary(data),
+    nameParts: readNameParts(data),
     advisory: typeof data.advisory === 'string' ? data.advisory : undefined,
     designation: Array.isArray(data.designation) ? data.designation.filter((item): item is string => typeof item === 'string') : [],
   };

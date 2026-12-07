@@ -3,7 +3,12 @@ import { PageTemplate } from '../../components/ui/PageTemplate';
 import { Placeholder } from '../../components/ui/Placeholder';
 import { roleLabel, type PortalPage as PortalPageInfo } from '../../config/portal';
 import { useAuth } from '../../features/auth/AuthContext';
+import type { UserProfile } from '../../features/auth/types';
 import { usePageTitle } from '../../lib/usePageTitle';
+import { MyReports } from './dashboard/MyReports';
+import { ReportProgressPanel } from './dashboard/ReportProgressPanel';
+import { StaffOverview } from './dashboard/StaffOverview';
+import { useDashboardData } from './dashboard/useDashboardData';
 import { SubmissionTracker } from './SubmissionTracker';
 
 function greeting(date: Date) {
@@ -17,7 +22,12 @@ function Dashboard() {
   usePageTitle('Dashboard');
   const auth = useAuth();
   if (auth.status !== 'signedIn') return null;
-  const { profile } = auth;
+  return <DashboardContent profile={auth.profile} />;
+}
+
+function DashboardContent({ profile }: { profile: UserProfile }) {
+  const isAdmin = profile.role === 'school_admin' || profile.role === 'developer';
+  const data = useDashboardData(profile, isAdmin);
   const now = new Date();
   const firstName = profile.displayName.trim().split(/\s+/)[0] || 'there';
 
@@ -33,6 +43,33 @@ function Dashboard() {
           <p>Signed in as {roleLabel(profile.role).toLowerCase()}.</p>
         </div>
       </header>
+
+      {isAdmin ? (
+        <>
+          <section className="dashboard-section" aria-labelledby="staff-title">
+            <div className="section-title">
+              <h2 id="staff-title">Staff</h2>
+              <p>Employment status, who is on leave today, and applications waiting for action.</p>
+            </div>
+            <StaffOverview data={data} />
+          </section>
+          <section className="dashboard-section" aria-labelledby="reports-title">
+            <div className="section-title">
+              <h2 id="reports-title">Required reports</h2>
+              <p>Submissions to required School Reports folders for the current period.</p>
+            </div>
+            <ReportProgressPanel data={data} />
+          </section>
+        </>
+      ) : (
+        <section className="dashboard-section" aria-labelledby="my-reports-section">
+          <div className="section-title">
+            <h2 id="my-reports-section">My required reports</h2>
+            <p>Reports you need to upload to School Reports for the current period.</p>
+          </div>
+          <MyReports data={data} />
+        </section>
+      )}
 
       <section className="dashboard-section" aria-labelledby="tracker-title">
         <div className="section-title">

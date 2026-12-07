@@ -11,6 +11,8 @@ rules_version = '2';
 //     leaveCardEntries/{entryId}                 admins write, owner reads
 //   documentSections | documentFolders | documentSubmissions
 //   leaveApplications/{applicationId}
+//   propertyItems/{itemId}                       admins only
+//   personnel/{uid}                              admins write, owner reads
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -50,10 +52,22 @@ service cloud.firestore {
         && data.updatedAt is int && data.updatedBy == request.auth.uid;
     }
 
+    function validPropertySettings(data) {
+      return data.keys().hasOnly(['entityName', 'fundCluster', 'division', 'office', 'risPurpose', 'storagePlace',
+          'custodian', 'schoolHead', 'updatedAt', 'updatedBy'])
+        && isText(data.entityName, 160) && isText(data.fundCluster, 60)
+        && isText(data.division, 120) && isText(data.office, 160) && isText(data.risPurpose, 300)
+        && (!('storagePlace' in data) || isText(data.storagePlace, 160))
+        && validSignatory(data.custodian) && validSignatory(data.schoolHead)
+        && data.updatedAt is int && data.updatedBy == request.auth.uid;
+    }
+
     match /settings/{settingId} {
       allow read: if isStaff();
       // settings/leaveForm: names and header printed on CS Form 6 and the leave card.
       allow create, update: if isAdmin() && settingId == 'leaveForm' && validLeaveForm(request.resource.data);
+      // settings/property: names printed on the RIS, ICS, WMR and register export.
+      allow create, update: if isAdmin() && settingId == 'property' && validPropertySettings(request.resource.data);
       allow delete: if false;
     }
 
@@ -163,7 +177,13 @@ service cloud.firestore {
         && data.driveFolderId is string && data.driveFolderId.matches('[A-Za-z0-9_-]{10,200}')
         && data.color is string && data.color.matches('#[0-9A-Fa-f]{6}')
         && data.namingPattern is string && data.namingPattern.size() <= 200
-        && data.acceptedTypes is list && data.acceptedTypes.size() <= 10;
+        && data.acceptedTypes is list && data.acceptedTypes.size() <= 10
+        // Required-report settings. Optional, and only School Reports folders may be required.
+        && (!('required' in data) || data.required is bool)
+        && (!('requiredFor' in data) || data.requiredFor in ['teachers', 'all'])
+        && (!('periodStart' in data) || isOptDay(data.periodStart))
+        && (!('dueDate' in data) || isOptDay(data.dueDate))
+        && (data.get('required', false) == false || data.kind == 'school-reports');
     }
 
     // HR folders and their submissions are private to the assigned staff member and administrators.
@@ -235,13 +255,28 @@ service cloud.firestore {
       return (!exists(path) && group == 'teacher') || (exists(path) && get(path).data.group == group);
     }
 
+    // Name as of filing, printed as (Last) (First) (Middle). Older records may lack it.
+    function validNameParts(value) {
+      return value is map && value.keys().hasOnly(['firstName', 'middleInitial', 'lastName'])
+        && isText(value.firstName, 60) && isText(value.lastName, 60)
+        && value.middleInitial is string && value.middleInitial.matches('[^0-9 ]{0,3}');
+    }
+    // A staff member's own filing must carry the name parts on their account, when it has them.
+    function matchesOwnNameParts(parts) {
+      let own = profile();
+      return !('firstName' in own) || own.firstName == ''
+        || (parts.firstName == own.firstName && parts.lastName == own.lastName
+          && parts.middleInitial == own.get('middleInitial', ''));
+    }
+
     function validLeaveApplication(data) {
-      return data.keys().hasOnly(['staffUid', 'staffName', 'group', 'position', 'salary', 'type', 'othersType', 'chargeTo',
+      return data.keys().hasOnly(['staffUid', 'staffName', 'staffNameParts', 'group', 'position', 'salary', 'type', 'othersType', 'chargeTo',
           'dateFiled', 'from', 'to', 'days', 'inclusiveDates', 'where', 'place', 'sickWhere', 'illness', 'womenIllness',
           'studyType', 'otherPurpose', 'commutation', 'remarks', 'status', 'payDays', 'noPayDays', 'otherDays',
           'disapprovalReason', 'actionDate', 'actionBy', 'createdBy', 'createdAt', 'updatedAt'])
         && userExists(data.staffUid)
         && boundedString(data.staffName, 100)
+        && (!('staffNameParts' in data) || validNameParts(data.staffNameParts))
         && leaveGroup(data.group)
         && isText(data.position, 120) && isText(data.salary, 40)
         && data.type in ['Vacation Leave', 'Mandatory/Forced Leave', 'Sick Leave', 'Maternity Leave', 'Paternity Leave',
@@ -270,11 +305,13 @@ service cloud.firestore {
       allow read: if isAdmin() || (isStaff() && resource.data.staffUid == request.auth.uid);
       // Staff file only for themselves, as Pending, with no action fields filled in.
       allow create: if validLeaveApplication(request.resource.data)
+        && 'staffNameParts' in request.resource.data
         && request.resource.data.createdBy == request.auth.uid
         && (isAdmin()
           || (isStaff()
             && request.resource.data.staffUid == request.auth.uid
             && request.resource.data.staffName == profile().displayName
+            && matchesOwnNameParts(request.resource.data.staffNameParts)
             && hasLeaveGroup(request.auth.uid, request.resource.data.group)
             && request.resource.data.status == 'Pending'
             && request.resource.data.payDays == '' && request.resource.data.noPayDays == ''
@@ -293,6 +330,82 @@ service cloud.firestore {
           && request.resource.data.status == 'Cancelled'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
           && request.resource.data.updatedAt is int);
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------- propertyItems
+    // Semi-expendable property register (RPCSP). Administrators only. The
+    // timeline lives in `history` so each change and its entry save together.
+    function isMoney(value) { return value is number && value >= 0 && value <= 1000000000; }
+    function isQty(value) { return value is number && value >= 0 && value <= 100000; }
+    // `transfer` is the last transfer as printed on the PTR; optional so items saved before it existed stay valid.
+    function validPropertyItem(data) {
+      return data.keys().hasOnly(['propertyNo', 'icsNo', 'serialNo', 'acquiredOn', 'article', 'propertyType',
+          'description', 'usefulLife', 'source', 'condition', 'quantity', 'unit', 'unitCost', 'holder', 'issuedOn',
+          'status', 'returnPurpose', 'returned', 'reissued', 'disposedQuantity', 'disposal', 'transfer', 'remarks', 'documents',
+          'history', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && boundedString(data.propertyNo, 60) && isText(data.icsNo, 60) && isText(data.serialNo, 80)
+        && isOptDay(data.acquiredOn)
+        && boundedString(data.article, 120) && isText(data.propertyType, 120)
+        && isText(data.description, 300) && isText(data.usefulLife, 40)
+        && data.source in ['', 'Central Office', 'Regional Office', 'Division Office', 'District Office', 'NLC',
+          'PLGU', 'LGU', 'BLGU', 'MOOE', 'PTA', 'Classroom Project', 'Others']
+        && data.condition in ['Serviceable', 'Needs Repair', 'Unserviceable']
+        && isQty(data.quantity) && data.quantity >= 1
+        && isText(data.unit, 20) && isMoney(data.unitCost)
+        && validSignatory(data.holder) && isOptDay(data.issuedOn)
+        && data.status in ['issued', 'available', 'returned', 'disposed']
+        && data.returnPurpose in ['', 'disposal', 'transfer']
+        && data.returned is map && data.returned.keys().hasOnly(['date', 'quantity', 'holder', 'reason'])
+        && isOptDay(data.returned.date) && isQty(data.returned.quantity)
+        && isText(data.returned.holder, 120) && isText(data.returned.reason, 300)
+        && data.reissued is map && data.reissued.keys().hasOnly(['date', 'quantity', 'holder'])
+        && isOptDay(data.reissued.date) && isQty(data.reissued.quantity) && isText(data.reissued.holder, 120)
+        && isQty(data.disposedQuantity)
+        && data.disposal is map
+        && data.disposal.keys().hasOnly(['date', 'method', 'transferredTo', 'appraisedValue', 'orNo', 'orDate', 'amount'])
+        && isOptDay(data.disposal.date)
+        && data.disposal.method in ['', 'Destroyed', 'Sold at private sale', 'Sold at public auction', 'Transferred without cost']
+        && isText(data.disposal.transferredTo, 160) && isMoney(data.disposal.appraisedValue)
+        && isText(data.disposal.orNo, 40) && isOptDay(data.disposal.orDate) && isMoney(data.disposal.amount)
+        && (!('transfer' in data) || (data.transfer is map
+          && data.transfer.keys().hasOnly(['ptrNo', 'date', 'type', 'typeOther', 'reason', 'from', 'to', 'condition'])
+          && isText(data.transfer.ptrNo, 60) && isOptDay(data.transfer.date)
+          && data.transfer.type in ['', 'Donation', 'Reassignment', 'Relocate', 'Others']
+          && isText(data.transfer.typeOther, 120) && isText(data.transfer.reason, 500)
+          && validSignatory(data.transfer.from) && validSignatory(data.transfer.to)
+          && data.transfer.condition in ['', 'Serviceable', 'Needs Repair', 'Unserviceable']))
+        && isText(data.remarks, 500)
+        && data.documents is map && data.documents.keys().hasOnly(['ris', 'ics', 'par'])
+        && isText(data.documents.ris, 60) && isText(data.documents.ics, 60) && isText(data.documents.par, 60)
+        && data.history is list && data.history.size() <= 200
+        && data.createdBy is string && data.createdAt is int
+        && data.updatedAt is int && data.updatedBy == request.auth.uid;
+    }
+
+    match /propertyItems/{itemId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validPropertyItem(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin() && validPropertyItem(request.resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------- personnel
+    // Employment status per staff account. A missing document means Active.
+    function validPersonnel(data) {
+      return data.keys().hasOnly(['status', 'effectiveDate', 'note', 'updatedAt', 'updatedBy'])
+        && data.status in ['Active', 'Returned to service', 'Resigned', 'Transferred', 'Deceased']
+        && isOptDay(data.effectiveDate) && isText(data.note, 300)
+        && data.updatedAt is int && data.updatedBy == request.auth.uid;
+    }
+
+    match /personnel/{uid} {
+      allow get: if isAdmin() || (isStaff() && isOwner(uid));
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && userExists(uid) && validPersonnel(request.resource.data);
       allow delete: if isAdmin();
     }
 

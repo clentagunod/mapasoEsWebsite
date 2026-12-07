@@ -20,7 +20,7 @@ export function LeaveCardPrint({ person, profile, rows, signatories }: LeaveCard
       <h1 className="cs6-title">Employee's Leave Card</h1>
       <dl className="leave-card-print-meta">
         <div><dt>Name</dt><dd>{person.displayName.toUpperCase()}</dd></div>
-        <div><dt>Position</dt><dd>{person.rank || leaveGroupLabel(profile.group)}</dd></div>
+        <div><dt>Position</dt><dd>{person.position || leaveGroupLabel(profile.group)}</dd></div>
         <div><dt>School</dt><dd>{schoolName}</dd></div>
         <div><dt>As of</dt><dd>{formatDay(today())}</dd></div>
       </dl>

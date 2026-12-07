@@ -39,6 +39,8 @@ function portalRoute(page: PortalPage): RouteObject {
     lazy = async () => ({ Component: (await import('../pages/portal/HrMattersPage')).HrMattersPage });
   } else if (page.path === 'hr-matters/leave-management') {
     lazy = async () => ({ Component: (await import('../pages/portal/leave/LeaveManagementPage')).LeaveManagementPage });
+  } else if (page.path === 'property-custodian') {
+    lazy = async () => ({ Component: (await import('../pages/portal/property/PropertyCustodianPage')).PropertyCustodianPage });
   } else if (page.path === 'settings') {
     lazy = async () => ({ Component: (await import('../pages/portal/SettingsPage')).SettingsPage });
   } else if (page.path === 'feedback') {

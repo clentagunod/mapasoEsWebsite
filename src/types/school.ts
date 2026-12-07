@@ -100,8 +100,8 @@ export interface SchoolConfig {
   awards: Award[];
   aboutPages: PageLink[];
   deped: {
-    /** Seal printed in the header of DepEd forms, relative to public/. */
-    seal: string;
+    /** Logo printed at the left of DepEd form headers (the Schools Division logo), relative to public/. */
+    formLogo: string;
     vision: string;
     mission: { group: string; text: string }[];
     coreValues: { name: string; descriptor: string; meaning: string }[];

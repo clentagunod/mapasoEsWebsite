@@ -11,6 +11,7 @@ import {
 import { db } from './firebase';
 import { COLLECTIONS, USER_DOCS, USER_SUBCOLLECTIONS, ownerUid, paths } from './firestorePaths';
 import { defaultLeaveProfile } from './leaveCredits';
+import { guessNameParts, type NameParts } from './personName';
 
 /*
  * Firestore access for Leave Management (layout in FIRESTORE.md):
@@ -36,9 +37,16 @@ function pick<T extends string>(value: unknown, options: readonly T[], fallback:
   return options.includes(value as T) ? (value as T) : fallback;
 }
 
+function toNameParts(value: unknown, fallbackName: string): NameParts {
+  const parts = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const result = { firstName: text(parts.firstName), middleInitial: text(parts.middleInitial), lastName: text(parts.lastName) };
+  return result.firstName || result.lastName ? result : guessNameParts(fallbackName);
+}
+
 function toApplication(id: string, data: DocumentData): LeaveApplication {
   return {
-    id, staffUid: text(data.staffUid), staffName: text(data.staffName), group: pick(data.group, LEAVE_GROUPS, 'teacher'),
+    id, staffUid: text(data.staffUid), staffName: text(data.staffName),
+    staffNameParts: toNameParts(data.staffNameParts, text(data.staffName)), group: pick(data.group, LEAVE_GROUPS, 'teacher'),
     position: text(data.position), salary: text(data.salary), type: pick(data.type, LEAVE_TYPES, 'Others'),
     othersType: text(data.othersType), chargeTo: pick(data.chargeTo, CHARGE_TO, 'None'),
     dateFiled: text(data.dateFiled), from: text(data.from), to: text(data.to), days: num(data.days),

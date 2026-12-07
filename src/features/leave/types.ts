@@ -1,3 +1,5 @@
+import type { NameParts } from '../../lib/personName';
+
 /**
  * Leave records follow CSC Form No. 6 (Revised 2020). Keep these lists in sync
  * with the enums in firestore.rules.
@@ -8,6 +10,17 @@ export const LEAVE_GROUPS = ['teacher', 'ao', 'school_head'] as const;
 export type LeaveGroup = (typeof LEAVE_GROUPS)[number];
 export const leaveGroupLabel = (group: LeaveGroup) =>
   group === 'ao' ? 'Administrative Officer' : group === 'school_head' ? 'School Head' : 'Teacher';
+/**
+ * Best guess of the form from a job title, for staff without saved leave settings.
+ * Administrative Officer, Aide or Assistant (also "AO II", "ADAS III") -> ao;
+ * "Principal I", "School Head", "Head Teacher III" -> school_head; else teacher.
+ */
+export function groupFromPosition(position: string | undefined): LeaveGroup {
+  const title = (position ?? '').toLowerCase().replace(/\s+/g, ' ');
+  if (/\badmin(istrative)? (officer|aide|assistant)\b|^(ao|adas)\b/.test(title)) return 'ao';
+  if (/\bprincipal\b|\bschool head\b|\bhead teacher\b/.test(title)) return 'school_head';
+  return 'teacher';
+}
 /** Teachers earn Sick Leave only; the other groups keep Vacation and Sick Leave. */
 export const hasVacationLeave = (group: LeaveGroup) => group !== 'teacher';
 
@@ -54,6 +67,8 @@ export interface LeaveApplication {
   id: string;
   staffUid: string;
   staffName: string;
+  /** Name parts as of filing, printed in item 2 (Last, First, Middle). Guessed from staffName for older records. */
+  staffNameParts: NameParts;
   /** The staff member's group when the leave was filed. It picks the form's signatories. */
   group: LeaveGroup;
   position: string;

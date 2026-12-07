@@ -4,24 +4,18 @@ import { COLLECTIONS, paths } from './firestorePaths';
 import type { UserRole } from '../features/auth/types';
 import { callAppsScript } from './gasTransport';
 import { composeFullName, type NameParts } from './personName';
+import { readNameParts, readPosition, readSalary } from './userFields';
 
 export interface ManagedUser {
   uid: string; email: string; displayName: string; role: UserRole; photoURL?: string;
-  rank?: string; advisory?: string; designation?: string[];
+  position?: string; salary?: string; advisory?: string; designation?: string[];
   /** Missing for accounts saved before names were split into parts. */
   nameParts?: NameParts;
 }
 /** What the add/edit user form edits. The full name is composed from the parts when sent. */
 export interface UserInput extends NameParts {
   uid?: string; email: string; temporaryPassword?: string; photoURL?: string;
-  role: UserRole; rank?: string; advisory?: string; designation: string[];
-}
-
-const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
-function readNameParts(value: Record<string, unknown>): NameParts | undefined {
-  const parts = { firstName: text(value.firstName), middleInitial: text(value.middleInitial), lastName: text(value.lastName) };
-  return parts.firstName && parts.lastName ? parts : undefined;
+  role: UserRole; position?: string; salary?: string; advisory?: string; designation: string[];
 }
 
 function store() { if (!db) throw new Error('Firebase is not configured.'); return db; }
@@ -31,7 +25,7 @@ export async function listManagedUsers(): Promise<ManagedUser[]> {
     const value = item.data();
     return { uid: item.id, email: String(value.email || ''), displayName: String(value.displayName || value.username || ''), role: value.role as UserRole,
       photoURL: typeof value.photoURL === 'string' ? value.photoURL : undefined,
-      rank: typeof value.rank === 'string' ? value.rank : undefined, advisory: typeof value.advisory === 'string' ? value.advisory : undefined,
+      position: readPosition(value), salary: readSalary(value), advisory: typeof value.advisory === 'string' ? value.advisory : undefined,
       designation: Array.isArray(value.designation) ? value.designation.filter((item): item is string => typeof item === 'string') : [],
       nameParts: readNameParts(value) };
   }).filter((user) => ['school_admin', 'teacher', 'developer'].includes(user.role));

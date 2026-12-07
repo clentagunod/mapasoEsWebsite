@@ -1,24 +1,29 @@
 import type { ReactNode } from 'react';
 import { config } from '../../../config/config';
 import {
-  LEAVE_TYPE_BASIS, LEAVE_TYPES, hasVacationLeave,
-  type LeaveApplication, type LeaveCardEntry, type LeaveProfile, type LeaveSignatories, type SignatoryKey,
+  LEAVE_TYPE_BASIS, LEAVE_TYPES,
+  type LeaveApplication, type LeaveSignatories, type SignatoryKey,
 } from '../../../features/leave/types';
 import { asset } from '../../../lib/asset';
-import { certifyCredits, formatDay, formatRange, signatoryChain } from '../../../lib/leaveCredits';
+import { formatDay, formatRange, signatoryChain } from '../../../lib/leaveCredits';
 import { schoolName } from '../../../lib/school';
 import { daysText } from './shared';
 
-/** "Republic of the Philippines / Department of Education / place" block used on DepEd forms. */
+/**
+ * "Republic of the Philippines / Department of Education / place" block used on
+ * DepEd forms. The empty third column mirrors the logo column, so the text sits
+ * on the page's center line, in line with the centered form title below it.
+ */
 export function DepEdFormHeader({ place }: { place: string }) {
   return (
     <header className="print-header">
-      <img src={asset(config.deped.seal)} alt="" />
-      <div>
+      <img src={asset(config.deped.formLogo)} alt="" />
+      <div className="print-header-text">
         <p>Republic of the Philippines</p>
         <p className="print-agency">Department of Education</p>
         {place && <p>{place}</p>}
       </div>
+      <span aria-hidden="true" />
     </header>
   );
 }
@@ -44,24 +49,25 @@ const Line = ({ value, wide }: { value: string; wide?: boolean }) => <span class
 
 interface LeaveFormPrintProps {
   application: LeaveApplication;
-  profile: LeaveProfile;
-  applications: LeaveApplication[];
-  entries: LeaveCardEntry[];
   signatories: LeaveSignatories;
 }
 
-/** CS Form No. 6 (Revised 2020), filled in from one application. */
-export function LeaveFormPrint({ application: app, profile, applications, entries, signatories }: LeaveFormPrintProps) {
+/** A blank ruled line the full width of its box, for handwritten text. */
+const Rule = ({ value = '' }: { value?: string }) => <span className="cs6-rule">{value}</span>;
+
+/**
+ * CS Form No. 6 (Revised 2020), filled in from one application. Section 7.A is
+ * left blank on purpose: the authorized officer certifies credits by hand.
+ */
+export function LeaveFormPrint({ application: app, signatories }: LeaveFormPrintProps) {
   const chain = signatoryChain(app.group, app.days);
   const signer = (key: SignatoryKey) => signatories[key];
-  const credits = certifyCredits(app, profile, applications, entries);
-  const showVl = hasVacationLeave(app.group);
+  const name = app.staffNameParts;
   const othersText = app.type === 'Wellness Leave' ? `Wellness Leave (${LEAVE_TYPE_BASIS['Wellness Leave']})` : app.type === 'Others' ? app.othersType : '';
   const listedTypes = LEAVE_TYPES.filter((type) => type !== 'Wellness Leave' && type !== 'Others');
   const vacation = app.type === 'Vacation Leave' || app.type === 'Special Privilege Leave';
   const approved = app.status === 'Approved';
   const disapproved = app.status === 'Disapproved';
-  const creditCell = (value: number, applies: boolean) => (applies ? daysText(value) : '');
 
   return (
     <article className="cs6">
@@ -73,7 +79,14 @@ export function LeaveFormPrint({ application: app, profile, applications, entrie
         <tbody>
           <tr>
             <td className="cs6-w40"><span className="cs6-label">1. Office/Department</span><strong className="cs6-value">{schoolName}</strong></td>
-            <td colSpan={2}><span className="cs6-label">2. Name</span><strong className="cs6-value">{app.staffName.toUpperCase()}</strong></td>
+            <td colSpan={2}>
+              <span className="cs6-label">2. Name</span>
+              <div className="cs6-name">
+                <span><small>(Last)</small><strong>{name.lastName.toUpperCase()}</strong></span>
+                <span><small>(First)</small><strong>{name.firstName.toUpperCase()}</strong></span>
+                <span><small>(Middle)</small><strong>{name.middleInitial ? `${name.middleInitial.toUpperCase()}.` : ''}</strong></span>
+              </div>
+            </td>
           </tr>
           <tr>
             <td><span className="cs6-label">3. Date of filing</span> <Line value={formatDay(app.dateFiled)} /></td>
@@ -133,44 +146,61 @@ export function LeaveFormPrint({ application: app, profile, applications, entrie
       <h2 className="cs6-band">7. Details of action on application</h2>
       <table className="cs6-table">
         <tbody>
+          {/* 7.A and 7.B content, then their signatures in a row of their own so both lines align. */}
           <tr>
-            <td className="cs6-half">
+            <td className="cs6-half cs6-open-bottom">
               <p className="cs6-label">7.A Certification of leave credits</p>
-              <p className="cs6-center">As of <Line value={formatDay(credits.asOf)} /></p>
+              <p className="cs6-asof">As of <Line value="" /></p>
               <table className="cs6-credits">
-                <thead><tr><th aria-label="Item" /><th scope="col">Vacation Leave</th><th scope="col">Sick Leave</th></tr></thead>
+                <thead>
+                  <tr><th aria-label="Item" /><th scope="col">Vacation Leave</th><th scope="col">Sick Leave</th><th scope="col">Total</th></tr>
+                </thead>
                 <tbody>
-                  <tr><th scope="row">Total Earned</th><td>{creditCell(credits.vl.total, showVl)}</td><td>{creditCell(credits.sl.total, true)}</td></tr>
-                  <tr><th scope="row">Less this application</th><td>{creditCell(credits.vl.less, showVl && credits.vl.less > 0)}</td><td>{creditCell(credits.sl.less, credits.sl.less > 0)}</td></tr>
-                  <tr><th scope="row">Balance</th><td>{creditCell(credits.vl.balance, showVl)}</td><td>{creditCell(credits.sl.balance, true)}</td></tr>
+                  {['Total Earned', 'Less this application', 'Balance'].map((row) => (
+                    <tr key={row}><th scope="row">{row}</th><td /><td /><td /></tr>
+                  ))}
                 </tbody>
               </table>
-              <SignatureBlock name={signer(chain.certify).name} position={signer(chain.certify).position} role="(Authorized Officer)" />
             </td>
-            <td>
+            <td className="cs6-open-bottom">
               <p className="cs6-label">7.B Recommendation</p>
               <Check checked={approved}>For approval</Check>
-              <Check checked={disapproved}>For disapproval due to <Line value={disapproved ? app.disapprovalReason : ''} wide /></Check>
-              <SignatureBlock name={signer(chain.recommend).name} position={signer(chain.recommend).position} role="(Authorized Officer)" />
+              <Check checked={disapproved}>For disapproval due to:</Check>
+              <div className="cs6-rules">
+                <Rule value={disapproved ? app.disapprovalReason : ''} />
+                <Rule />
+                <Rule />
+              </div>
             </td>
           </tr>
           <tr>
-            <td>
+            <td className="cs6-open-top">
+              <SignatureBlock name={signer(chain.certify).name} position={signer(chain.certify).position} role="(Authorized Officer)" />
+            </td>
+            <td className="cs6-open-top">
+              <SignatureBlock name={signer(chain.recommend).name} position={signer(chain.recommend).position} role="(Authorized Officer)" />
+            </td>
+          </tr>
+          {/* 7.C, 7.D and the final signature share one box, as on the printed form. */}
+          <tr>
+            <td className="cs6-open-bottom">
               <p className="cs6-label">7.C Approved for:</p>
               <p className="cs6-check"><Line value={approved ? app.payDays : ''} /> days with pay</p>
               <p className="cs6-check"><Line value={approved ? app.noPayDays : ''} /> days without pay</p>
               <p className="cs6-check"><Line value={approved ? app.otherDays : ''} /> others (Specify)</p>
             </td>
-            <td>
+            <td className="cs6-open-bottom">
               <p className="cs6-label">7.D Disapproved due to:</p>
               <p className="cs6-fill">{disapproved ? app.disapprovalReason : ''}</p>
             </td>
           </tr>
+          <tr>
+            <td colSpan={2} className="cs6-open-top cs6-final">
+              <SignatureBlock name={signer(chain.approve).name} position={signer(chain.approve).position} role="(Authorized Official)" />
+            </td>
+          </tr>
         </tbody>
       </table>
-      <div className="cs6-final">
-        <SignatureBlock name={signer(chain.approve).name} position={signer(chain.approve).position} role="(Authorized Official)" />
-      </div>
     </article>
   );
 }

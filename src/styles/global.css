@@ -635,6 +635,64 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .activity-list small, .activity-list time { color: var(--muted); font-size: 0.75rem; }
 .activity-list time { white-space: nowrap; }
 
+/* Dashboard: staff overview and required reports (admins), my reports (staff). */
+.staff-overview, .report-progress { display: grid; gap: 1rem; }
+.stat-grid.staff-stat-grid { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.stat-accent .stat-icon { background: var(--accent-soft); color: var(--accent-ink); }
+.stat-link { color: inherit; text-decoration: none; transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease); }
+.stat-link:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.stat-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent); outline-offset: 2px; }
+.stat-link > span:last-child { display: inline-flex; align-items: center; gap: 0.25rem; }
+.on-leave { gap: 0; }
+.on-leave > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-height: 2.75rem; cursor: pointer; list-style: none; }
+.on-leave > summary::-webkit-details-marker { display: none; }
+.on-leave > summary:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent); outline-offset: 4px; border-radius: var(--radius-sm); }
+.on-leave > summary > svg:last-child { margin-left: auto; color: var(--muted); transition: transform 160ms var(--ease); }
+.on-leave[open] > summary > svg:last-child { transform: rotate(180deg); }
+.on-leave-title { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--primary-dark); font-weight: 650; }
+.on-leave-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; font-size: 0.85rem; }
+.on-leave-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.on-leave-groups h4 { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.5rem; font-size: 0.9rem; }
+.on-leave-groups ul { display: grid; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.on-leave-groups li { display: grid; }
+.on-leave-groups strong { font-size: 0.875rem; font-weight: 600; }
+.on-leave-groups small { color: var(--muted); font-size: 0.78rem; }
+.rate-summary { display: flex; align-items: center; gap: 1.25rem; }
+.rate-value { color: var(--primary-dark); font-family: var(--font-serif); font-size: 2.4rem; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; }
+.rate-text { display: grid; flex: 1; gap: 0.4rem; min-width: 0; }
+.rate-text p { margin: 0; font-size: 0.85rem; }
+.rate-list { padding-top: 1rem; border-top: 1px solid var(--line); }
+.rate-list li { grid-template-columns: minmax(110px, 1fr) minmax(80px, 1fr) 3rem; }
+.employee-progress-header .field { margin: 0; }
+.employee-progress { display: grid; margin: 0; padding: 0; list-style: none; }
+.employee-progress > li { display: grid; gap: 0.5rem; padding: 0.85rem 0; border-top: 1px solid var(--line); }
+.employee-progress > li:first-child { padding-top: 0; border-top: 0; }
+.employee-progress-head { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(5rem, 1.2fr) 2.75rem; align-items: center; gap: 0.75rem; }
+.employee-progress-name { display: grid; min-width: 0; }
+.employee-progress-name strong { overflow: hidden; font-size: 0.9rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.employee-progress-name small { color: var(--muted); font-size: 0.75rem; }
+.employee-progress-count { font-size: 0.85rem; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.report-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.report-chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; max-width: 100%; padding: 0.25rem 0.6rem; border: 1px solid transparent; border-radius: 999px; font-size: 0.78rem; line-height: 1.3; }
+.report-chip-name { overflow-wrap: anywhere; color: var(--text); font-weight: 600; }
+.report-chip-state { font-weight: 700; }
+.report-chip-when { flex-basis: 100%; padding-left: 1.1rem; color: var(--muted); font-size: 0.72rem; }
+.report-chip.is-submitted { background: var(--success-soft); color: var(--success); }
+.report-chip.is-late { background: var(--warning-soft); color: var(--warning); }
+.report-chip.is-pending { border-color: var(--line-strong); background: var(--surface); color: var(--muted); }
+.report-chip.is-missing { background: var(--danger-soft); color: var(--danger); }
+.my-reports .report-chip { border-radius: var(--radius-sm); }
+.folder-required { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--warning) !important; font-weight: 600; }
+.hr-status-filter { margin: 0; }
+.hr-status-filter select { width: 100%; }
+@media (max-width: 640px) {
+  .rate-summary { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .employee-progress-head { grid-template-columns: minmax(0, 1fr) 2.75rem; }
+  .employee-progress-head .bar-track { grid-column: 1 / -1; grid-row: 2; }
+  .rate-list li { grid-template-columns: minmax(0, 1fr) 3rem; }
+  .rate-list li .bar-track { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* 9. Portal: documents ---------------------------------------------------- */
 .documents { display: grid; gap: 1.25rem; }
 
@@ -709,7 +767,7 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 
 /* HR Matters */
 .hr-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.hr-staff-list { position: sticky; top: 5rem; max-height: calc(100vh - 6.5rem); grid-template-rows: auto minmax(0, 1fr); gap: 0.75rem; padding: 0.75rem; }
+.hr-staff-list { position: sticky; top: 5rem; max-height: calc(100vh - 6.5rem); grid-template-rows: auto auto minmax(0, 1fr); gap: 0.75rem; padding: 0.75rem; }
 .hr-search input { width: 100%; min-height: 2.5rem; padding: 0.5rem 0.75rem 0.5rem 2.5rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); }
 .hr-search input:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
 .hr-staff-list ul { display: grid; gap: 0.15rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
@@ -894,6 +952,8 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .field-static { display: flex; min-height: 2.75rem; align-items: center; margin: 0; padding: 0.6rem 0.8rem; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--bg); font-weight: 600; }
 .form-section { display: grid; gap: 0.85rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); }
 .form-section > legend { padding: 0 0.35rem; color: var(--primary-dark); font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+/* A section the signed-in user may not edit, e.g. 7. Action on application for staff. */
+.form-section:disabled .field :is(input, select, textarea) { background: var(--bg); color: var(--muted); cursor: not-allowed; }
 .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .field textarea.textarea-short { min-height: 4.5rem; }
 .leave-chain { display: grid; gap: 0.5rem; padding: 0.9rem 1rem; border-radius: var(--radius-sm); background: var(--tint); font-size: 0.875rem; }
@@ -949,6 +1009,19 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .table-scroll .leave-card-table .col-sl { background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
 .leave-card-table .strong { font-weight: 700; }
 .leave-card-table:not(.leave-card-print-table) tr.is-manual td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+/* Column lines so each figure reads against its column; a heavier line starts each group (VL, SL, Remarks). */
+.table-scroll .leave-card-table th, .table-scroll .leave-card-table td { border: 1px solid var(--line); }
+.table-scroll .leave-card-table thead th { border-bottom-color: var(--line-strong); vertical-align: bottom; }
+.table-scroll .leave-card-table th[scope=colgroup] { text-align: center; }
+.table-scroll .leave-card-table .col-start { border-left: 2px solid var(--line-strong); }
+/* The .table-scroll frame already draws the outer edge. */
+.table-scroll .leave-card-table thead tr:first-child > th { border-top: 0; }
+.table-scroll .leave-card-table thead tr:first-child > :first-child, .table-scroll .leave-card-table tbody td:first-child { border-left: 0; }
+.table-scroll .leave-card-table thead tr:first-child > :last-child, .table-scroll .leave-card-table tbody td:last-child { border-right: 0; }
+.table-scroll .leave-card-table tbody tr:last-child td { border-bottom: 0; }
+/* The leave opened with the leave card button on the applications list. */
+.table-scroll .leave-card-table tr.is-highlighted td { background: var(--accent-soft); }
+.leave-card-table tr.is-highlighted td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .leave-manual-tag { margin-left: 0.4rem; vertical-align: 0.1em; }
 .card-entry-form, .signatory-form { display: grid; gap: 1rem; }
 
@@ -969,18 +1042,24 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
   body.is-printing .print-layer { --print-ink: #000; display: block; color: var(--print-ink); font: 9pt/1.3 Arial, Helvetica, sans-serif; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 .print-layer h1, .print-layer h2, .print-layer p { margin: 0; color: inherit; font-family: inherit; letter-spacing: 0; }
-.print-header { display: flex; align-items: center; justify-content: center; gap: 4mm; margin-bottom: 2mm; text-align: center; }
-.print-header img { width: 17mm; height: 17mm; object-fit: contain; }
+/* Logo | text | equal empty column: keeps the text on the page's center line. */
+.print-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 4mm; margin-bottom: 2mm; text-align: center; }
+.print-header img { justify-self: end; width: 18mm; height: 18mm; object-fit: contain; }
 .print-header p { font-size: 10pt; line-height: 1.25; }
 .print-header .print-agency { font-family: 'Old English Text MT', 'Times New Roman', serif; font-size: 16pt; font-weight: 700; }
 .print-signature { display: grid; justify-items: center; width: 70%; margin: 5mm auto 0; text-align: center; }
 .print-signature strong { width: 100%; min-height: 4.5mm; border-bottom: 1px solid var(--print-ink); font-size: 9.5pt; }
 .print-signature span { font-size: 8.5pt; }
 .print-signature small { font-size: 7.5pt; font-style: italic; }
-.cs6-formno { font-size: 7.5pt; font-style: italic; }
-.cs6-title { margin: 1mm 0 2mm !important; font-size: 13pt !important; font-weight: 700; text-align: center; text-transform: uppercase; }
+.cs6 { position: relative; }
+/* Top-left beside the header, as on the printed form, so it takes no extra height. */
+.cs6-formno { position: absolute; top: 0; left: 0; font-size: 7.5pt; font-style: italic; }
+.cs6-title { margin: 0.5mm 0 1.5mm !important; font-size: 13pt !important; font-weight: 700; text-align: center; text-transform: uppercase; }
 .cs6-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .cs6-table > tbody > tr > td { padding: 1mm 2mm; border: 1px solid var(--print-ink); vertical-align: top; }
+.cs6-table > tbody > tr { break-inside: avoid; }
+/* Tighter signature spacing than other prints, so CS Form 6 fits one Letter page. */
+.cs6 .print-signature { margin-top: 3mm; }
 .cs6-w40 { width: 40%; }
 .cs6-half { width: 50%; }
 .cs6-label { display: block; font-size: 8pt; font-weight: 700; text-transform: uppercase; }
@@ -990,13 +1069,24 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .cs6-check { display: flex; align-items: baseline; gap: 1.5mm; margin: 0.25mm 0 !important; font-size: 8.5pt; line-height: 1.2; }
 .cs6-check small { font-size: 6pt; }
 .cs6-box { display: inline-grid; flex: none; width: 3.2mm; height: 3.2mm; place-items: center; border: 1px solid var(--print-ink); font-size: 7.5pt; font-weight: 700; line-height: 1; }
-.cs6-line { display: inline-block; min-width: 24mm; min-height: 4mm; padding: 0 1mm; border-bottom: 1px solid var(--print-ink); font-weight: 700; }
+.cs6-line { display: inline-block; min-width: 24mm; min-height: 4mm; padding: 0 1mm; border-bottom: 1px solid var(--print-ink); font-weight: 700; text-align: center; }
 .cs6-line-wide { min-width: 40mm; }
-.cs6-fill { min-height: 5mm; margin: 1mm 0 2mm 4mm !important; border-bottom: 1px solid var(--print-ink); font-weight: 700; }
+.cs6-fill { min-height: 5mm; margin: 1mm 4mm 2mm !important; border-bottom: 1px solid var(--print-ink); font-weight: 700; text-align: center; }
 .cs6-remarks { margin-top: 1.5mm !important; font-size: 8pt; }
-.cs6-center { margin: 1mm 0 !important; text-align: center; }
-.cs6-credits { width: 90%; margin: 0 auto; border-collapse: collapse; font-size: 8.5pt; text-align: center; }
+.cs6-name { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2mm; padding: 0 2mm; text-align: center; }
+.cs6-name span { display: grid; }
+.cs6-name small { font-size: 7pt; font-style: italic; }
+.cs6-name strong { min-height: 4.5mm; font-size: 9.5pt; }
+.cs6-asof { margin: 1mm 0 !important; font-size: 8.5pt; }
+.cs6-rules { display: grid; gap: 0.5mm; margin: 0.5mm 0 0 4.7mm; }
+.cs6-rule { display: block; min-height: 4.5mm; border-bottom: 1px solid var(--print-ink); font-weight: 700; text-align: center; }
+/* Cells that share one box with the row above or below (no dividing line). */
+.cs6-table > tbody > tr > td.cs6-open-bottom { border-bottom: 0; }
+.cs6-table > tbody > tr > td.cs6-open-top { border-top: 0; }
+.cs6 .cs6-open-top > .print-signature { margin-top: 1mm; }
+.cs6-credits { width: 92%; margin: 0; border-collapse: collapse; font-size: 8.5pt; text-align: center; }
 .cs6-credits th, .cs6-credits td { padding: 0.6mm 1mm; }
+.cs6-credits td { height: 4mm; }
 .cs6-credits thead th:not(:empty), .cs6-credits td { border: 1px solid var(--print-ink); }
 .cs6-credits tbody th { font-style: italic; font-weight: 400; text-align: right; }
 .leave-card-print-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5mm 8mm; margin: 0 0 3mm; font-size: 9.5pt; }
@@ -1012,4 +1102,140 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .leave-card-print-table .col-vl { background: color-mix(in srgb, var(--success) 14%, transparent); }
 .leave-card-print-table .col-sl { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 .leave-card-print-signers { display: grid; grid-template-columns: 1fr 1fr; gap: 20mm; margin-top: 6mm; font-size: 9pt; break-inside: avoid; }
-.cs6-final .print-signature { width: 45%; margin-top: 4mm; }
+.cs6-table > tbody > tr > td.cs6-final { padding-bottom: 1.5mm; }
+.cs6 .cs6-final .print-signature { width: 45%; margin-top: 2mm; }
+
+/* ---------- Property Custodian ---------- */
+.property-page-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.property-toolbar .property-search { flex: 1 1 20rem; max-width: 36rem; }
+.property-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.75rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.property-bulk { position: sticky; z-index: 2; top: calc(var(--header-height) + 0.5rem); display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--line)); border-radius: var(--radius-sm); background: var(--tint); box-shadow: var(--shadow-sm); }
+.property-bulk strong { margin-right: auto; color: var(--primary-dark); font-size: 0.9rem; }
+.property-count { margin: 0; font-size: 0.85rem; }
+.property-table { min-width: 860px; }
+.property-table .property-check { width: 2.75rem; padding-right: 0; }
+.property-table .row-actions { align-items: center; flex-wrap: nowrap; }
+.table-scroll .property-table tbody tr.is-selected { background: var(--tint); }
+@media (pointer: coarse) {
+  .property-table .icon-button, .property-details .icon-button { width: 2.75rem; height: 2.75rem; }
+  .property-table input[type=checkbox] { width: 1.4rem; height: 1.4rem; }
+}
+
+.property-details { display: flex; max-height: inherit; flex-direction: column; }
+.property-details .modal-context { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.property-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.property-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1.25rem; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.property-fields dt { color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.property-fields dd { margin: 0.1rem 0 0; overflow-wrap: anywhere; }
+.property-section-title { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.6rem; font-family: var(--font-sans); font-size: 1rem; font-weight: 650; letter-spacing: 0; }
+.property-timeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.property-event { position: relative; padding: 0 0 1rem 1.5rem; border-left: 2px solid var(--line); margin-left: 0.45rem; }
+.property-event:last-child { padding-bottom: 0; border-left-color: transparent; }
+.property-event::before { position: absolute; top: 0.4rem; left: -0.45rem; width: 0.8rem; height: 0.8rem; border: 2px solid var(--surface); border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 1px var(--line-strong); content: ''; }
+.property-event-returned::before { background: var(--accent); }
+.property-event-transferred::before, .property-event-issued::before { background: var(--success); }
+.property-event-disposed::before { background: var(--danger); }
+.property-event-edited::before { background: var(--muted); }
+.property-event p { margin: 0.15rem 0 0; font-size: 0.875rem; }
+.property-event-by { font-size: 0.78rem !important; }
+.property-import { display: flex; max-height: inherit; flex-direction: column; }
+.property-import-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin: 0; }
+.property-import-counts > div { padding: 0.75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.property-import-counts dt { color: var(--muted); font-size: 0.78rem; }
+.property-import-counts dd { margin: 0; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.property-import-warnings { font-size: 0.85rem; }
+.property-import-warnings ul { max-height: 12rem; margin: 0.5rem 0 0; padding-left: 1.25rem; overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .property-page-actions, .property-page-actions .button { width: 100%; }
+  .property-toolbar .property-search { max-width: none; }
+  .property-fields, .property-import-counts { grid-template-columns: minmax(0, 1fr); }
+  .property-bulk strong { width: 100%; }
+}
+
+/* ---------- Property printouts (RIS, ICS, PTR, WMR, stickers) ---------- */
+/* Physical units on purpose, like the CS Form 6 printouts above. */
+.prop-form { display: grid; gap: 2mm; font-size: 9pt; }
+.prop-appendix { justify-self: end; font-size: 9pt; font-style: italic; }
+.prop-title { font-size: 13pt !important; font-weight: 700; text-align: center; text-transform: uppercase; }
+.prop-center { text-align: center; }
+.prop-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 8mm; margin-top: 2mm; }
+.prop-blank { display: inline-block; min-width: 30mm; border-bottom: 1px solid var(--print-ink); vertical-align: bottom; }
+.prop-blank-wide { min-width: 60mm; }
+.prop-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.prop-table th, .prop-table td { padding: 1mm 1.5mm; border: 1px solid var(--print-ink); vertical-align: top; overflow-wrap: anywhere; }
+.prop-table th { font-weight: 700; text-align: center; vertical-align: middle; }
+.prop-table .center { text-align: center; }
+.prop-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.prop-table .half { width: 50%; }
+.prop-table tr { break-inside: avoid; }
+.prop-empty-row td { height: 5mm; }
+.prop-purpose { padding: 2mm 1.5mm !important; }
+.prop-sign-table { margin-top: -1px; }
+.prop-sign-space { height: 9mm; }
+.prop-line { display: block; }
+.prop-sign { display: grid; justify-items: center; width: 80%; margin: 8mm auto 1mm; text-align: center; }
+.prop-sign strong, .prop-sign span { width: 100%; min-height: 4.5mm; }
+.prop-sign strong { border-bottom: 1px solid var(--print-ink); }
+.prop-sign span { margin-top: 2mm; border-bottom: 1px solid var(--print-ink); }
+.prop-sign small { font-size: 7.5pt; font-style: italic; }
+.prop-officer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6mm; text-align: center; }
+.prop-officer span { display: grid; }
+.prop-officer strong { min-height: 4.5mm; border-bottom: 1px solid var(--print-ink); }
+.prop-officer small { font-size: 7.5pt; font-style: italic; }
+/* Waste Materials Report (Appendix 65): one ruled box from Place of Storage down to the witness. */
+.prop-wmr { font-size: 10pt; }
+.prop-wmr-band { display: grid; grid-template-columns: 59.7% 40.3%; margin-top: 2mm; border: 1.5px solid var(--print-ink); }
+.prop-wmr-band > p { margin: 0; padding: 1.5mm 2mm; }
+.prop-wmr-band > .prop-wmr-section { grid-column: 1 / -1; border-top: 1.5px solid var(--print-ink); }
+.prop-wmr-section { margin: 0; font-weight: 700; text-transform: uppercase; }
+.prop-wmr-table { margin-top: -1.5px; }
+.prop-wmr-table th, .prop-wmr-table td { padding: 1mm 1.5mm; }
+.prop-wmr-table .prop-wmr-sub { font-weight: 400; }
+.prop-wmr-total td { border-bottom-width: 1.5px; }
+.prop-wmr-box { border: 1.5px solid var(--print-ink); border-top: 0; break-inside: avoid; }
+.prop-wmr-box > .prop-wmr-section { padding: 1.5mm; border-block: 1.5px solid var(--print-ink); text-align: center; }
+.prop-wmr-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; padding: 2mm 3mm 3mm; }
+.prop-wmr-pair .prop-sign { width: 90%; margin-top: 7mm; }
+.prop-wmr-pair .prop-sign small { font-style: normal; }
+.prop-wmr-witness { border-top: 1px solid var(--print-ink); }
+.prop-wmr-cert { margin: 0; padding: 3mm 3mm 1.5mm; text-indent: 10mm; }
+.prop-wmr-methods { display: grid; gap: 1mm; margin: 0; padding: 0 3mm 3mm 16mm; list-style: none; }
+.prop-wmr-fill { display: inline-block; min-width: 18mm; margin-inline: 1.5mm; border-bottom: 1px solid var(--print-ink); text-align: center; }
+.prop-wmr-agency { text-decoration: underline; }
+
+/* Property Transfer Report (Appendix 76): ruled boxes stacked like the PROP TRANSFER sheet. */
+.prop-ptr { font-size: 10pt; }
+.prop-ptr-box { border: 1.5px solid var(--print-ink); }
+.prop-ptr-box + .prop-ptr-box, .prop-ptr-box + .prop-ptr-table, .prop-ptr-table + .prop-ptr-box, .prop-ptr-box + .prop-ptr-signs { margin-top: -1.5px; }
+.prop-ptr-box p { margin: 0; }
+.prop-ptr-parties { display: grid; grid-template-columns: 72.8% 27.2%; margin-top: 2mm; }
+.prop-ptr-parties > p { padding: 1.5mm 2mm; }
+.prop-ptr-parties > p:nth-child(even) { border-left: 1.5px solid var(--print-ink); }
+.prop-ptr-types { padding: 1.5mm 2mm 2mm; }
+.prop-ptr-types ul { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: auto auto; gap: 1.5mm 6mm; margin: 2mm 0 0; padding: 0 0 0 14mm; list-style: none; }
+.prop-ptr-types li { display: flex; align-items: center; gap: 2mm; }
+.prop-check { display: inline-grid; flex: none; place-items: center; width: 4mm; height: 4mm; border: 1px solid var(--print-ink); font-size: 9pt; font-weight: 700; line-height: 1; }
+.prop-ptr-specify { display: inline-block; min-width: 30mm; border-bottom: 1px solid var(--print-ink); font-weight: 700; }
+.prop-ptr-table th, .prop-ptr-table td { padding: 1mm 1.5mm; }
+.prop-ptr-reason { padding: 1.5mm 2mm 3mm; break-inside: avoid; }
+.prop-ptr-line { min-height: 5.5mm; margin-inline: 6mm !important; border-bottom: 1px solid var(--print-ink); text-align: center; }
+.prop-ptr-signs { width: 100%; border: 1.5px solid var(--print-ink); border-collapse: separate; border-spacing: 3mm 0; table-layout: fixed; break-inside: avoid; }
+.prop-ptr-signs th, .prop-ptr-signs td { padding: 1mm 2mm; text-align: left; vertical-align: bottom; }
+.prop-ptr-signs thead th { padding-top: 2mm; }
+.prop-ptr-signs td { border-bottom: 1px solid var(--print-ink); text-align: center; }
+.prop-ptr-sign-space th, .prop-ptr-sign-space td { height: 9mm; }
+.prop-ptr-signs .prop-ptr-spacer td { height: 2mm; padding: 0; border: 0; }
+/* 95 × 55 mm stickers: two across and up to five down on A4 or Letter. */
+.prop-stickers { display: grid; grid-template-columns: repeat(auto-fill, 95mm); gap: 3mm; }
+.prop-stickers-single .prop-sticker { break-after: page; }
+.prop-stickers-single .prop-sticker:last-child { break-after: auto; }
+.prop-sticker { display: grid; grid-template-columns: 20mm minmax(0, 1fr); box-sizing: border-box; width: 95mm; height: 55mm; overflow: hidden; border: 1.5px solid var(--print-ink); font-size: 7pt; line-height: 1.15; break-inside: avoid; }
+.prop-sticker-brand { display: grid; align-content: center; justify-items: center; gap: 1.5mm; padding: 1.5mm; border-right: 1px solid var(--print-ink); text-align: center; }
+.prop-sticker-brand img { width: 16mm; height: 16mm; object-fit: contain; }
+.prop-sticker-brand span { font-size: 5.5pt; font-weight: 700; text-transform: uppercase; }
+.prop-sticker dl { display: grid; grid-template-rows: repeat(8, minmax(0, 1fr)); margin: 0; }
+.prop-sticker dl > div { display: grid; grid-template-columns: 27mm minmax(0, 1fr); align-items: center; }
+.prop-sticker dl > div + div { border-top: 1px solid var(--print-ink); }
+.prop-sticker dt { align-self: stretch; display: flex; align-items: center; padding: 0 1mm; border-right: 1px solid var(--print-ink); font-size: 6pt; font-weight: 700; text-transform: uppercase; }
+.prop-sticker dd { margin: 0; padding: 0 1mm; overflow: hidden; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }

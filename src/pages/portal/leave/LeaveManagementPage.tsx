@@ -39,10 +39,14 @@ export function LeaveManagementPage() {
   const requestedTab = params.get('tab');
   const tab: Tab = requestedTab === 'cards' || (requestedTab === 'signatories' && isAdmin) ? requestedTab : 'applications';
   const staffParam = params.get('staff') ?? '';
+  /** Application whose row is highlighted on the leave card, set by the leave card button. */
+  const focusLeaveId = tab === 'cards' ? params.get('leave') ?? '' : '';
 
   const [staff, setStaff] = useState<LeavePerson[]>([]);
   const [staffError, setStaffError] = useState('');
   const [notice, setNotice] = useState('');
+  /** Offered as "Open leave card" in the notice after an approval. */
+  const [noticeLeave, setNoticeLeave] = useState<LeaveApplication | null>(null);
   const [actionError, setActionError] = useState('');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
@@ -76,15 +80,27 @@ export function LeaveManagementPage() {
   // Admins pick whose card to view; staff always see their own.
   const cardUid = isAdmin ? (people.some((person) => person.uid === staffParam) ? staffParam : people[0]?.uid ?? '') : profile?.uid ?? '';
 
+  /** Changing the tab or the person also drops the highlighted leave. */
   function setParam(key: 'tab' | 'staff', value: string) {
     setParams((current) => {
       const next = new URLSearchParams(current);
       if (value) next.set(key, value); else next.delete(key);
+      next.delete('leave');
       return next;
     }, { replace: true });
   }
 
-  function say(message: string) { setNotice(message); setActionError(''); }
+  /** Opens the staff member's leave card with this leave's row highlighted. One update, so no param is lost. */
+  function openCard(application: LeaveApplication) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set('tab', 'cards'); next.set('staff', application.staffUid); next.set('leave', application.id);
+      return next;
+    });
+    setEditingEntry(null); setNoticeLeave(null);
+  }
+
+  function say(message: string) { setNotice(message); setNoticeLeave(null); setActionError(''); }
 
   const filtered = useMemo(() => {
     const term = deferredSearch.trim().toLowerCase();
@@ -151,6 +167,9 @@ export function LeaveManagementPage() {
   const cardPerson = personOf(cardUid);
   const cardProfile = cardUid ? profileOf(cardUid) : null;
   const settingsPerson = settingsUid ? personOf(settingsUid) : undefined;
+  // The leave opened from the applications list, when it belongs to the card shown.
+  const focusLeave = focusLeaveId ? applications.find((item) => item.id === focusLeaveId && item.staffUid === cardUid) : undefined;
+  const focusOnCard = Boolean(focusLeave && cardRows.some((row) => row.source === 'leave' && row.refId === focusLeave.id));
 
   const applicationsPanel = (
     <section className="panel" role="tabpanel" id="panel-applications" aria-labelledby="tab-applications">
@@ -210,6 +229,11 @@ export function LeaveManagementPage() {
                             <button className="button button-small button-soft" type="button" onClick={() => decide(item, 'Approved')}>Approve</button>
                             <button className="button button-small button-outline" type="button" onClick={() => decide(item, 'Disapproved')}>Disapprove</button>
                           </>
+                        )}
+                        {isAdmin && (
+                          <button className="icon-button" type="button" onClick={() => openCard(item)} title="Open leave card">
+                            <Icon name="calendar" size={17} label={`Open the leave card of ${item.staffName} at ${leaveTypeText(item)}, ${formatRange(item.from, item.to)}`} />
+                          </button>
                         )}
                         <button className="icon-button" type="button" onClick={() => setPrintJob({ kind: 'form', application: item })} title="Print CS Form 6">
                           <Icon name="printer" size={17} label={`Print form for ${item.staffName}, ${leaveTypeText(item)}`} />
@@ -287,6 +311,18 @@ export function LeaveManagementPage() {
             <div><dt>Sick Leave</dt><dd>{daysText(balancesOf(cardUid).sl)}<small> days</small></dd></div>
           </dl>
         )}
+        {!data.loading && focusLeave && !focusOnCard && (
+          <p className="alert alert-info" role="status">
+            <Icon name="info" size={18} />
+            <span>
+              {leaveTypeText(focusLeave)} ({focusLeave.inclusiveDates || formatRange(focusLeave.from, focusLeave.to)}){' '}
+              {focusLeave.status === 'Approved'
+                ? 'is approved but not on the card yet. The card lists approved leave from the starting balance date up to today.'
+                : `is ${focusLeave.status.toLowerCase()}. Only approved leave is posted on the leave card.`}
+              {focusLeave.status === 'Pending' && ' Approve it from the Applications tab first.'}
+            </span>
+          </p>
+        )}
         {data.loading ? (
           <p className="panel-empty"><span className="spinner spinner-small" aria-hidden="true" /> Loading the leave card…</p>
         ) : !cardUid ? (
@@ -295,6 +331,7 @@ export function LeaveManagementPage() {
           <div className="table-scroll">
             <LeaveCardTable
               rows={cardRows}
+              highlightRefId={focusLeaveId || undefined}
               showVacation={Boolean(cardProfile && hasVacationLeave(cardProfile.group))}
               onEditEntry={isAdmin ? (id) => setEditingEntry(entries.find((item) => item.id === id) ?? null) : undefined}
               onDeleteEntry={isAdmin ? (id) => void removeEntry(id) : undefined}
@@ -333,7 +370,12 @@ export function LeaveManagementPage() {
         {notice && (
           <p className="alert alert-success" role="status">
             <Icon name="check" size={18} /><span>{notice}</span>
-            <button className="icon-button" type="button" onClick={() => setNotice('')}><Icon name="close" size={16} label="Dismiss" /></button>
+            {noticeLeave && (
+              <button className="button button-small button-outline" type="button" onClick={() => openCard(noticeLeave)}>
+                <Icon name="calendar" size={16} /> Open leave card
+              </button>
+            )}
+            <button className="icon-button" type="button" onClick={() => { setNotice(''); setNoticeLeave(null); }}><Icon name="close" size={16} label="Dismiss" /></button>
           </p>
         )}
 
@@ -379,7 +421,11 @@ export function LeaveManagementPage() {
         decision={decision}
         actor={profile}
         data={data}
-        onSaved={say}
+        onSaved={(message) => {
+          say(message);
+          // Offer the card right after an approval, where the admin posts any follow-up rows.
+          if (decision === 'Approved' && actionTarget) setNoticeLeave(actionTarget);
+        }}
         onClose={() => setActionTarget(null)}
       />
       {settingsPerson && (
@@ -395,13 +441,7 @@ export function LeaveManagementPage() {
 
       {printJob?.kind === 'form' && (
         <PrintLayer title={`Leave application - ${printJob.application.staffName}`} orientation="portrait" onDone={() => setPrintJob(null)}>
-          <LeaveFormPrint
-            application={printJob.application}
-            profile={profileOf(printJob.application.staffUid)}
-            applications={applications}
-            entries={entries}
-            signatories={signatories}
-          />
+          <LeaveFormPrint application={printJob.application} signatories={signatories} />
         </PrintLayer>
       )}
       {printJob?.kind === 'card' && personOf(printJob.uid) && (

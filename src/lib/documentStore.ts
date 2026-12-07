@@ -11,7 +11,17 @@ export interface DocumentFolder {
   id: string; kind: DocumentKind; sectionId: string; name: string; color: string; driveLink: string;
   driveFolderId: string; namingPattern: string; acceptedTypes: string[]; createdAt: number;
   staffUid?: string;
+  /** School Reports only: every expected employee must upload to this folder. */
+  required?: boolean;
+  /** Who must submit: teachers only, or every staff member. */
+  requiredFor?: ReportAudience;
+  /** Uploads count from this day (ISO) for the current period; '' counts every upload. */
+  periodStart?: string;
+  /** Last day to submit on time (ISO) or ''. */
+  dueDate?: string;
 }
+export const REPORT_AUDIENCES = ['teachers', 'all'] as const;
+export type ReportAudience = (typeof REPORT_AUDIENCES)[number];
 export interface SubmissionRecord {
   id: string; kind: DocumentKind; sectionId: string; sectionTitle: string; folderId: string; folderName: string;
   fileId: string; fileName: string; mimeType: string; size: number; submittedBy: string; submittedByName: string; submittedAt: number;

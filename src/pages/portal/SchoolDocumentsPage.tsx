@@ -108,7 +108,7 @@ export function SchoolDocumentsPage({ kind }: { kind: SharedDocumentKind }) {
   }
 
   async function saveFolder() {
-    const result = folderFieldsFromDraft(draft);
+    const result = folderFieldsFromDraft(draft, kind === 'school-reports');
     if ('error' in result) { setDialogError(result.error); return; }
     const { fields } = result;
     setBusy(true); setDialogError('');
@@ -227,6 +227,7 @@ export function SchoolDocumentsPage({ kind }: { kind: SharedDocumentKind }) {
         open={dialogOpen}
         editing={Boolean(editing)}
         context={sections.find((section) => section.id === dialogSectionId)?.title}
+        withRequirement={kind === 'school-reports'}
         draft={draft}
         setDraft={setDraft}
         error={dialogError}

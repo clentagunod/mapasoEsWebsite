@@ -124,8 +124,9 @@ export const config = {
 
   // DepEd commitments. Edit these arrays to keep the presentation consistent as content grows.
   deped: {
-    // Seal printed in the header of DepEd forms (e.g. the leave application). Path relative to public/.
-    seal: '/assets/deped-seal.webp',
+    // Logo printed at the left of the header of DepEd forms (leave application, leave card).
+    // Use the Schools Division logo. Path relative to public/.
+    formLogo: '/assets/logo/division-davao-de-oro.png',
     vision: 'We dream of Filipinos who passionately love their country and whose values and competencies enable them to realize their full potential and contribute meaningfully to building the nation. As a learner-centered public institution, the Department of Education continuously improves itself to better serve its stakeholders.',
     mission: [
       { group: 'Students', text: 'learn in a child-friendly, gender-sensitive, safe, and motivating environment.' },

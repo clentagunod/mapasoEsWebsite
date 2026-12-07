@@ -6,6 +6,7 @@ import { ZoomableImage } from '../../components/ui/ZoomableImage';
 import { roleLabel } from '../../config/portal';
 import { useAuth } from '../../features/auth/AuthContext';
 import type { UserProfile } from '../../features/auth/types';
+import { EMPLOYMENT_STATUSES, type EmploymentStatus, type PersonnelRecord } from '../../features/personnel/types';
 import { listManagedUsers, type ManagedUser } from '../../lib/adminService';
 import { recordAuditEvent } from '../../lib/auditService';
 import {
@@ -18,9 +19,12 @@ import { FolderCard } from './documents/FolderCard';
 import { FolderDialog } from './documents/FolderDialog';
 import { draftFromFolder, emptyFolderDraft, errorText, folderFieldsFromDraft, type FolderDraft } from './documents/shared';
 import { useFolderWorkspace } from './documents/useFolderWorkspace';
+import { PersonnelStatusDialog } from './hr/PersonnelStatusDialog';
 import { LeaveFormDialog } from './leave/LeaveFormDialog';
 import { LeaveStatusPanel } from './leave/LeaveStatusPanel';
 import { byNewest, useLeaveData } from './leave/useLeaveData';
+import { formatDay } from '../../lib/leaveCredits';
+import { personnelOf, watchPersonnel } from '../../lib/personnelStore';
 
 const KIND = 'hr-matters';
 /** List key for folders whose staff account no longer exists. */
@@ -29,6 +33,18 @@ const UNASSIGNED = '__unassigned__';
 type Person = ManagedUser | UserProfile;
 
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase() || '?';
+
+const STATUS_TAG: Record<EmploymentStatus, string> = {
+  Active: 'tag tag-success', 'Returned to service': 'tag tag-accent', Resigned: 'tag tag-muted', Transferred: 'tag tag-muted', Deceased: 'tag tag-muted',
+};
+
+function StatusTag({ record }: { record: PersonnelRecord }) {
+  return (
+    <span className={STATUS_TAG[record.status]} title={record.note || undefined}>
+      {record.status}{record.effectiveDate ? ` · ${formatDay(record.effectiveDate)}` : ''}
+    </span>
+  );
+}
 
 function Avatar({ person, zoomable = false, large = false }: { person: Person; zoomable?: boolean; large?: boolean }) {
   const className = large ? 'avatar avatar-xl' : 'avatar';
@@ -43,16 +59,17 @@ function Avatar({ person, zoomable = false, large = false }: { person: Person; z
 }
 
 /** Profile summary shown above a staff member's folders. */
-function StaffProfile({ person, folderCount, actions }: { person: Person; folderCount: number; actions?: ReactNode }) {
+function StaffProfile({ person, folderCount, status, actions }: { person: Person; folderCount: number; status?: PersonnelRecord; actions?: ReactNode }) {
   return (
     <header className="hr-profile">
       <Avatar person={person} zoomable large />
       <div className="hr-profile-text">
         <h2>{person.displayName}</h2>
-        <p>{person.rank || roleLabel(person.role)}</p>
+        <p>{person.position || roleLabel(person.role)}</p>
         {person.email && <p className="muted">{person.email}</p>}
-        {(person.advisory || person.designation?.length) ? (
+        {(status || person.advisory || person.designation?.length) ? (
           <div className="person-tags">
+            {status && <StatusTag record={status} />}
             {person.advisory && <span className="tag tag-accent">{person.advisory}</span>}
             {person.designation?.map((item) => <span className="tag" key={item}>{item}</span>)}
           </div>
@@ -83,6 +100,9 @@ export function HrMattersPage() {
   const [draft, setDraft] = useState<FolderDraft>(emptyFolderDraft);
   const [dialogError, setDialogError] = useState('');
   const [leaveFormOpen, setLeaveFormOpen] = useState(false);
+  const [personnel, setPersonnel] = useState<Map<string, PersonnelRecord>>(new Map());
+  const [statusFilter, setStatusFilter] = useState<EmploymentStatus | ''>('');
+  const [statusEditing, setStatusEditing] = useState<PersonnelRecord | null>(null);
   const leave = useLeaveData(profile, isAdmin);
 
   const people: Person[] = isAdmin ? staff : profile ? [profile] : [];
@@ -111,6 +131,12 @@ export function HrMattersPage() {
       .catch((err) => setError(errorText(err, 'Could not load the staff list.')));
   }, [isAdmin, setError]);
 
+  // Employment status is admin data; staff never see it here.
+  useEffect(() => {
+    if (!isAdmin) return;
+    return watchPersonnel(setPersonnel, (err) => setError(err.message));
+  }, [isAdmin, setError]);
+
   const foldersByStaff = useMemo(() => {
     const known = new Set(staff.map((person) => person.uid));
     const map = new Map<string, DocumentFolder[]>();
@@ -136,11 +162,11 @@ export function HrMattersPage() {
 
   const visibleStaff = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return staff;
     return staff.filter((person) =>
-      [person.displayName, person.email, person.rank, person.advisory, ...(person.designation ?? [])]
-        .some((value) => value?.toLowerCase().includes(term)));
-  }, [staff, search]);
+      (!statusFilter || personnelOf(personnel, person.uid).status === statusFilter)
+      && (!term || [person.displayName, person.email, person.position, person.advisory, ...(person.designation ?? [])]
+        .some((value) => value?.toLowerCase().includes(term))));
+  }, [staff, search, statusFilter, personnel]);
 
   function selectStaff(uid: string) {
     if (uid === currentUid) return;
@@ -238,6 +264,11 @@ export function HrMattersPage() {
   const profileActions = currentPerson && (
     <div className="hr-profile-actions">
       {isAdmin && (
+        <button className="button button-small button-outline" type="button" onClick={() => setStatusEditing(personnelOf(personnel, currentPerson.uid))}>
+          <Icon name="users" size={16} /> Set status
+        </button>
+      )}
+      {isAdmin && (
         <button className="button button-small button-outline" type="button" onClick={() => openFolderDialog()}>
           <Icon name="plus" size={16} /> New folder
         </button>
@@ -269,7 +300,10 @@ export function HrMattersPage() {
   } else if (currentPerson) {
     detail = (
       <section className="panel hr-detail" aria-label={`Personnel files of ${currentPerson.displayName}`}>
-        <StaffProfile person={currentPerson} folderCount={currentFolders.length} actions={profileActions} />
+        <StaffProfile
+          person={currentPerson} folderCount={currentFolders.length} actions={profileActions}
+          status={isAdmin ? personnelOf(personnel, currentPerson.uid) : undefined}
+        />
         <LeaveStatusPanel
           staffUid={currentPerson.uid}
           group={leave.profileOf(currentPerson.uid).group}
@@ -310,9 +344,17 @@ export function HrMattersPage() {
                 <span className="sr-only">Search staff</span>
                 <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${staff.length} staff`} />
               </label>
+              <label className="field hr-status-filter">
+                <span className="sr-only">Employment status</span>
+                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as EmploymentStatus | '')}>
+                  <option value="">All statuses</option>
+                  {EMPLOYMENT_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </label>
               <ul>
                 {visibleStaff.map((person) => {
                   const count = foldersByStaff.get(person.uid)?.length ?? 0;
+                  const status = personnelOf(personnel, person.uid).status;
                   return (
                     <li key={person.uid}>
                       <button
@@ -324,14 +366,16 @@ export function HrMattersPage() {
                         <Avatar person={person} />
                         <span className="hr-staff-item-text">
                           <strong>{person.displayName}</strong>
-                          <small>{person.rank || roleLabel(person.role)}</small>
+                          <small>{person.position || roleLabel(person.role)}{status !== 'Active' ? ` · ${status}` : ''}</small>
                         </span>
                         <span className="count" title={`${count} folder${count === 1 ? '' : 's'}`}>{count}</span>
                       </button>
                     </li>
                   );
                 })}
-                {!visibleStaff.length && <li className="muted hr-staff-empty">No staff match “{search}”.</li>}
+                {!visibleStaff.length && (
+                  <li className="muted hr-staff-empty">{search ? `No staff match “${search}”.` : `No staff are ${statusFilter}.`}</li>
+                )}
                 {unassignedCount > 0 && (
                   <li>
                     <button
@@ -375,6 +419,16 @@ export function HrMattersPage() {
           data={leave}
           onSaved={setNotice}
           onClose={() => setLeaveFormOpen(false)}
+        />
+      )}
+
+      {profile && (
+        <PersonnelStatusDialog
+          record={statusEditing}
+          name={statusEditing ? nameOf(statusEditing.uid) : ''}
+          actorUid={profile.uid}
+          onSaved={setNotice}
+          onClose={() => setStatusEditing(null)}
         />
       )}
 

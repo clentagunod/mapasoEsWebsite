@@ -1,4 +1,5 @@
 import { LEAVE_STATUSES } from '../leave/types';
+import type { NameParts } from '../../lib/personName';
 
 export const USER_ROLES = ['school_admin', 'teacher', 'developer'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
@@ -12,9 +13,14 @@ export interface UserProfile {
   displayName: string;
   role: UserRole;
   photoURL?: string;
-  rank?: string;
+  /** Job title, e.g. "Teacher III". Older accounts stored it as `rank`. */
+  position?: string;
+  /** Monthly salary as typed, e.g. "30,024.00". Printed on CS Form 6. Only the owner and admins can read it. */
+  salary?: string;
   advisory?: string;
   designation?: string[];
+  /** Legal name parts. Missing for accounts saved before names were split. */
+  nameParts?: NameParts;
 }
 
 /*

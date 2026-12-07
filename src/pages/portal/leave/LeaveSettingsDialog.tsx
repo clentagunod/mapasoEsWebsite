@@ -9,7 +9,7 @@ import { parseDay } from '../../../lib/leaveCredits';
 import { saveLeaveProfile } from '../../../lib/leaveStore';
 import { randomUUID } from '../../../lib/randomId';
 import { errorText } from '../documents/shared';
-import { useModalDialog, type LeavePerson } from './shared';
+import { leaveGroupOf, useModalDialog, type LeavePerson } from './shared';
 
 interface LeaveSettingsDialogProps {
   /** Mount with a `key` per person; the dialog opens when mounted. */
@@ -43,7 +43,8 @@ function validate(profile: LeaveProfile): string {
 /** An admin sets which form a person uses and where their leave credits start. */
 export function LeaveSettingsDialog({ person, profile, actorUid, onSaved, onClose }: LeaveSettingsDialogProps) {
   const dialog = useModalDialog(true);
-  const [draft, setDraft] = useState<LeaveProfile>(profile);
+  // Before the first save, start from the form guessed from the position.
+  const [draft, setDraft] = useState<LeaveProfile>(() => ({ ...profile, group: leaveGroupOf(person, profile) }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 

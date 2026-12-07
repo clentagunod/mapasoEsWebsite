@@ -17,6 +17,10 @@ export const COLLECTIONS = {
   documentSubmissions: 'documentSubmissions',
   /** Shared queue of CS Form 6 applications across all staff. */
   leaveApplications: 'leaveApplications',
+  /** Semi-expendable property register. Admins only. */
+  propertyItems: 'propertyItems',
+  /** Employment status per staff account, keyed by uid. Admins write; the owner may read. */
+  personnel: 'personnel',
 } as const;
 
 /** Subcollections of users/{uid}. */
@@ -28,7 +32,7 @@ export const USER_SUBCOLLECTIONS = {
 } as const;
 
 /** Fixed document IDs. */
-export const SETTINGS_DOCS = { leaveForm: 'leaveForm' } as const;
+export const SETTINGS_DOCS = { leaveForm: 'leaveForm', property: 'property' } as const;
 export const USER_DOCS = { preferences: 'portal', activity: 'session', leaveCard: 'settings' } as const;
 
 /** Path segments, ready to spread into `doc(db, ...)` / `collection(db, ...)`. */
@@ -39,6 +43,8 @@ export const paths = {
   leaveCard: (uid: string) => [COLLECTIONS.users, uid, USER_SUBCOLLECTIONS.leaveCard, USER_DOCS.leaveCard] as const,
   leaveCardEntries: (uid: string) => [COLLECTIONS.users, uid, USER_SUBCOLLECTIONS.leaveCardEntries] as const,
   leaveFormSettings: () => [COLLECTIONS.settings, SETTINGS_DOCS.leaveForm] as const,
+  propertySettings: () => [COLLECTIONS.settings, SETTINGS_DOCS.property] as const,
+  personnel: (uid: string) => [COLLECTIONS.personnel, uid] as const,
 };
 
 /** The owner uid of a document stored under users/{uid}/…, read from its path. */

@@ -1,6 +1,6 @@
 import { config } from '../../../config/config';
 import { patternError } from '../../../lib/documentNaming';
-import type { DocumentFolder } from '../../../lib/documentStore';
+import type { DocumentFolder, ReportAudience } from '../../../lib/documentStore';
 
 /** Starting color for new folders. Saved folders keep their own color. */
 export const DEFAULT_FOLDER_COLOR = config.theme.primary;
@@ -12,9 +12,17 @@ export interface FolderDraft {
   link: string;
   pattern: string;
   types: string[];
+  /** Required-report settings, used by School Reports folders only. */
+  required: boolean;
+  requiredFor: ReportAudience;
+  periodStart: string;
+  dueDate: string;
 }
 
-export const emptyFolderDraft: FolderDraft = { name: '', color: DEFAULT_FOLDER_COLOR, link: '', pattern: '', types: [] };
+export const emptyFolderDraft: FolderDraft = {
+  name: '', color: DEFAULT_FOLDER_COLOR, link: '', pattern: '', types: [],
+  required: false, requiredFor: 'teachers', periodStart: '', dueDate: '',
+};
 
 export const draftFromFolder = (folder: DocumentFolder): FolderDraft => ({
   name: folder.name,
@@ -22,6 +30,10 @@ export const draftFromFolder = (folder: DocumentFolder): FolderDraft => ({
   link: folder.driveLink,
   pattern: folder.namingPattern ?? '',
   types: folder.acceptedTypes ?? [],
+  required: Boolean(folder.required),
+  requiredFor: folder.requiredFor ?? 'teachers',
+  periodStart: folder.periodStart ?? '',
+  dueDate: folder.dueDate ?? '',
 });
 
 export type FolderNotice = { folderId: string; text: string; type: 'success' | 'error' };
@@ -37,14 +49,25 @@ export function driveFolderId(link: string) {
   }
 }
 
-export type FolderFields = Pick<DocumentFolder, 'name' | 'color' | 'driveLink' | 'driveFolderId' | 'namingPattern' | 'acceptedTypes'>;
+export type FolderFields = Pick<DocumentFolder, 'name' | 'color' | 'driveLink' | 'driveFolderId' | 'namingPattern' | 'acceptedTypes'>
+  & Partial<Pick<DocumentFolder, 'required' | 'requiredFor' | 'periodStart' | 'dueDate'>>;
 
-/** Validates the dialog input and converts it to the stored folder fields. */
-export function folderFieldsFromDraft(draft: FolderDraft): { error: string } | { fields: FolderFields } {
+/**
+ * Validates the dialog input and converts it to the stored folder fields.
+ * `withRequirement` adds the required-report settings (School Reports folders).
+ */
+export function folderFieldsFromDraft(draft: FolderDraft, withRequirement = false): { error: string } | { fields: FolderFields } {
   const id = driveFolderId(draft.link.trim());
   if (!id) return { error: 'Enter a Google Drive folder link, for example https://drive.google.com/drive/folders/…' };
   const namingError = patternError(draft.pattern.trim());
   if (namingError) return { error: namingError };
+  if (withRequirement && draft.required && draft.periodStart && draft.dueDate && draft.dueDate < draft.periodStart) {
+    return { error: 'The due date must be on or after the date uploads start counting.' };
+  }
+  const requirement = withRequirement ? {
+    required: draft.required, requiredFor: draft.requiredFor,
+    periodStart: draft.required ? draft.periodStart : '', dueDate: draft.required ? draft.dueDate : '',
+  } : {};
   return {
     fields: {
       name: draft.name.trim(),
@@ -53,6 +76,7 @@ export function folderFieldsFromDraft(draft: FolderDraft): { error: string } | {
       driveFolderId: id,
       namingPattern: draft.pattern.trim(),
       acceptedTypes: draft.types,
+      ...requirement,
     },
   };
 }
