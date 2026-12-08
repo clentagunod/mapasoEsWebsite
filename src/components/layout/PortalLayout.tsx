@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
+import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { pagesForRole, roleLabel, type PortalPage } from '../../config/portal';
 import { useAuth } from '../../features/auth/AuthContext';
 import { logout } from '../../features/auth/authService';
@@ -103,10 +103,6 @@ export function PortalLayout() {
           {pages.filter((page) => !page.utility).map((page) => <SidebarEntry key={page.path} page={page} pathname={path} />)}
           <div className="sidebar-utilities">
             {pages.filter((page) => page.utility).map((page) => <SidebarEntry key={page.path} page={page} pathname={path} />)}
-            <Link to="/" className="sidebar-link">
-              <Icon name="globe" size={19} />
-              <span>Public website</span>
-            </Link>
           </div>
         </nav>
       </aside>

@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, doc, onSnapshot, setDoc, writeBatch, type DocumentData, type Unsubscribe,
+  addDoc, collection, doc, onSnapshot, query, setDoc, where, writeBatch, type DocumentData, type Unsubscribe,
 } from 'firebase/firestore';
 import {
   DISPOSAL_METHODS, PROPERTY_CONDITIONS, PROPERTY_EVENTS, PROPERTY_HISTORY_LIMIT, PROPERTY_SOURCES, PROPERTY_STATUSES,
@@ -10,13 +10,15 @@ import {
 } from '../features/property/types';
 import { db } from './firebase';
 import { COLLECTIONS, paths } from './firestorePaths';
+import type { LinkChange } from './propertyHolders';
 import { randomUUID } from './randomId';
 
 /*
  * Firestore access for the Property Custodian (layout in FIRESTORE.md):
  * - propertyItems/{id}: one register row each, with its timeline in `history`.
  * - settings/property: names printed on the RIS, ICS, WMR and export.
- * Only administrators may read or write either; firestore.rules enforces it.
+ * Administrators read and write both. A teacher reads only the items linked to their
+ * account through holderUid / returnedByUid; firestore.rules enforces it.
  */
 
 const ITEMS = COLLECTIONS.propertyItems;
@@ -63,10 +65,11 @@ function toItem(id: string, data: DocumentData): PropertyItem {
     source: pick(data.source, ['', ...PROPERTY_SOURCES] as const, ''),
     condition: pick(data.condition, PROPERTY_CONDITIONS, 'Serviceable'),
     quantity: num(data.quantity) || 1, unit: text(data.unit) || 'UNIT', unitCost: num(data.unitCost),
-    holder: toHolder(data.holder), issuedOn: text(data.issuedOn),
+    holder: toHolder(data.holder), holderUid: text(data.holderUid), issuedOn: text(data.issuedOn),
     status: pick(data.status, PROPERTY_STATUSES, 'available'),
     returnPurpose: pick(data.returnPurpose, ['', ...RETURN_PURPOSES] as const, ''),
     returned: { date: text(returned.date), quantity: num(returned.quantity), holder: text(returned.holder), reason: text(returned.reason) },
+    returnedByUid: text(data.returnedByUid),
     reissued: { date: text(reissued.date), quantity: num(reissued.quantity), holder: text(reissued.holder) },
     disposedQuantity: num(data.disposedQuantity),
     disposal: {
@@ -111,6 +114,31 @@ type OnError = (error: Error) => void;
 
 export function watchPropertyItems(next: (items: PropertyItem[]) => void, error: OnError): Unsubscribe {
   return onSnapshot(collection(firestore(), ITEMS), (snapshot) => next(snapshot.docs.map((item) => toItem(item.id, item.data()))), error);
+}
+
+/**
+ * A teacher's own items: issued to them, plus those they returned that are still returned or
+ * disposed. Two queries, because the rules must be able to prove each one; merged here.
+ */
+export function watchOwnPropertyItems(uid: string, next: (items: PropertyItem[]) => void, error: OnError): Unsubscribe {
+  const items = collection(firestore(), ITEMS);
+  let held: PropertyItem[] | null = null;
+  let returned: PropertyItem[] | null = null;
+  const emit = () => {
+    if (!held || !returned) return;
+    const byId = new Map([...returned, ...held].map((item) => [item.id, item]));
+    next([...byId.values()]);
+  };
+  const toItems = (docs: { id: string; data: () => DocumentData }[]) => docs.map((item) => toItem(item.id, item.data()));
+  const stops = [
+    onSnapshot(query(items, where('holderUid', '==', uid)), (snapshot) => { held = toItems(snapshot.docs); emit(); }, error),
+    onSnapshot(
+      query(items, where('returnedByUid', '==', uid), where('status', 'in', ['returned', 'disposed'])),
+      (snapshot) => { returned = toItems(snapshot.docs); emit(); },
+      error,
+    ),
+  ];
+  return () => stops.forEach((stop) => stop());
 }
 
 /** `exists` is false until an admin saves the settings once. */
@@ -239,7 +267,9 @@ export async function returnPropertyItem(
   await saveItem({
     ...item, status: 'returned', returnPurpose: input.purpose, condition: input.condition,
     returned: { date: input.date, quantity: input.quantity, holder: item.holder.name, reason: input.reason },
-    holder: { name: '', position: '' },
+    // The holder's account link moves to returnedByUid, so they keep seeing the item.
+    returnedByUid: item.holderUid,
+    holder: { name: '', position: '' }, holderUid: '',
   }, actor, event);
 }
 
@@ -252,7 +282,7 @@ export type TransferReport = Pick<PropertyTransfer, 'ptrNo' | 'type' | 'typeOthe
  */
 export async function transferPropertyItem(
   item: PropertyItem,
-  input: { date: string; holder: Holder; condition: PropertyCondition; note: string; report?: TransferReport },
+  input: { date: string; holder: Holder; holderUid: string; condition: PropertyCondition; note: string; report?: TransferReport },
   actor: PropertyActor,
 ) {
   const { report } = input;
@@ -261,7 +291,7 @@ export async function transferPropertyItem(
     note: [input.holder.position, report?.ptrNo && `PTR ${report.ptrNo}`, input.note].filter(Boolean).join(' · '),
   });
   await saveItem({
-    ...item, status: 'issued', returnPurpose: '', condition: input.condition, holder: input.holder, issuedOn: input.date,
+    ...item, status: 'issued', returnPurpose: '', condition: input.condition, holder: input.holder, holderUid: input.holderUid, issuedOn: input.date,
     reissued: { date: input.date, quantity: item.quantity, holder: input.holder.name },
     transfer: report ? { ...report, date: input.date, to: input.holder, condition: input.condition } : item.transfer,
   }, actor, event);
@@ -276,9 +306,24 @@ export async function disposePropertyItem(
     date: input.disposal.date, from: item.returned.holder, note: `${input.quantity} disposed${how ? `: ${how.charAt(0).toLowerCase()}${how.slice(1)}` : ''}`,
   });
   await saveItem({
-    ...item, status: 'disposed', returnPurpose: '', condition: 'Unserviceable', holder: { name: '', position: '' },
+    ...item, status: 'disposed', returnPurpose: '', condition: 'Unserviceable', holder: { name: '', position: '' }, holderUid: '',
     disposedQuantity: input.quantity, disposal: input.disposal,
   }, actor, event);
+}
+
+/**
+ * Saves account links worked out by planHolderLinks. Only the link fields and the
+ * update stamp change, so no history entry is added. Reports progress after each batch.
+ */
+export async function savePropertyLinks(changes: LinkChange[], actor: PropertyActor, onProgress?: (saved: number) => void) {
+  for (let start = 0; start < changes.length; start += BATCH_SIZE) {
+    const batch = writeBatch(firestore());
+    for (const change of changes.slice(start, start + BATCH_SIZE)) {
+      batch.update(doc(firestore(), ITEMS, change.id), { holderUid: change.holderUid, returnedByUid: change.returnedByUid, ...stamp(actor) });
+    }
+    await batch.commit();
+    onProgress?.(Math.min(changes.length, start + BATCH_SIZE));
+  }
 }
 
 export async function savePropertySettings(settings: PropertySettings, actorUid: string) {

@@ -9,7 +9,9 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /** Legal name parts, or undefined for accounts saved before names were split. */
 export function readNameParts(data: Record<string, unknown>): NameParts | undefined {
-  const parts = { firstName: text(data.firstName), middleInitial: text(data.middleInitial), lastName: text(data.lastName) };
+  const parts = {
+    firstName: text(data.firstName), middleName: text(data.middleName), middleInitial: text(data.middleInitial), lastName: text(data.lastName),
+  };
   return parts.firstName && parts.lastName ? parts : undefined;
 }
 

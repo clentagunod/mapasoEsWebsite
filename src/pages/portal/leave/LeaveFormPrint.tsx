@@ -6,6 +6,7 @@ import {
 } from '../../../features/leave/types';
 import { asset } from '../../../lib/asset';
 import { formatDay, formatRange, signatoryChain } from '../../../lib/leaveCredits';
+import { middleNameText } from '../../../lib/personName';
 import { schoolName } from '../../../lib/school';
 import { daysText } from './shared';
 
@@ -84,7 +85,7 @@ export function LeaveFormPrint({ application: app, signatories }: LeaveFormPrint
               <div className="cs6-name">
                 <span><small>(Last)</small><strong>{name.lastName.toUpperCase()}</strong></span>
                 <span><small>(First)</small><strong>{name.firstName.toUpperCase()}</strong></span>
-                <span><small>(Middle)</small><strong>{name.middleInitial ? `${name.middleInitial.toUpperCase()}.` : ''}</strong></span>
+                <span><small>(Middle)</small><strong>{middleNameText(name)}</strong></span>
               </div>
             </td>
           </tr>

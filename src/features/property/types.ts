@@ -110,10 +110,17 @@ export interface PropertyItem {
   unit: string;
   unitCost: number;
   holder: Holder;
+  /**
+   * Staff account of the current holder, or '' for offices and unlinked names. Lets that
+   * teacher read the item (firestore.rules). Matched from holder.name; see propertyHolders.ts.
+   */
+  holderUid: string;
   issuedOn: string;
   status: PropertyStatus;
   returnPurpose: ReturnPurpose | '';
   returned: PropertyReturn;
+  /** Staff account that returned the item, or ''. That teacher can read it while it is returned or disposed. */
+  returnedByUid: string;
   reissued: PropertyReissue;
   disposedQuantity: number;
   disposal: PropertyDisposal;
@@ -165,9 +172,9 @@ export function disposalText(disposal: PropertyDisposal) {
 export function blankPropertyDraft(): PropertyDraft {
   return {
     propertyNo: '', icsNo: '', serialNo: '', acquiredOn: '', article: '', propertyType: '', description: '', usefulLife: '',
-    source: '', condition: 'Serviceable', quantity: 1, unit: 'UNIT', unitCost: 0, holder: emptyHolder(), issuedOn: '',
+    source: '', condition: 'Serviceable', quantity: 1, unit: 'UNIT', unitCost: 0, holder: emptyHolder(), holderUid: '', issuedOn: '',
     status: 'available', returnPurpose: '',
-    returned: { date: '', quantity: 0, holder: '', reason: '' },
+    returned: { date: '', quantity: 0, holder: '', reason: '' }, returnedByUid: '',
     reissued: { date: '', quantity: 0, holder: '' },
     disposedQuantity: 0,
     disposal: { date: '', method: '', transferredTo: '', appraisedValue: 0, orNo: '', orDate: '', amount: 0 },

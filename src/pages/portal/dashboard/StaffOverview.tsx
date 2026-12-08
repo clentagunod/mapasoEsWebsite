@@ -8,7 +8,7 @@ import type { DashboardData } from './useDashboardData';
 
 const STATUS_CARDS: { status: EmploymentStatus; label: string; icon: IconName }[] = [
   { status: 'Active', label: 'Active', icon: 'users' },
-  { status: 'Returned to service', label: 'Returned to service', icon: 'undo' },
+  { status: 'Retired', label: 'Retired', icon: 'award' },
   { status: 'Resigned', label: 'Resigned', icon: 'logout' },
   { status: 'Transferred', label: 'Transferred', icon: 'transfer' },
   { status: 'Deceased', label: 'Deceased', icon: 'info' },

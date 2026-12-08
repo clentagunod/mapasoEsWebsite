@@ -15,6 +15,7 @@ import { IcsPrint } from './IcsPrint';
 import { ImportDialog } from './ImportDialog';
 import { ItemDetailsDialog } from './ItemDetailsDialog';
 import { ItemFormDialog } from './ItemFormDialog';
+import { LinkHoldersDialog } from './LinkHoldersDialog';
 import { PropertySettingsPanel } from './PropertySettingsPanel';
 import { PropertyTag } from './PropertyTag';
 import { PtrPrint } from './PtrPrint';
@@ -36,20 +37,25 @@ const FIXED_OPTIONS: Partial<Record<keyof PropertyFilters, readonly string[]>> =
   source: PROPERTY_SOURCES, condition: PROPERTY_CONDITIONS, status: PROPERTY_STATUSES,
 };
 
-/** The semi-expendable property register: list, filters, import/export, return workflow and printouts. */
+/**
+ * The semi-expendable property register: list, filters, import/export, return workflow and printouts.
+ * Teachers get a view-only list of the items linked to their account.
+ */
 export function PropertyCustodianPage() {
   const auth = useAuth();
   const profile = auth.status === 'signedIn' ? auth.profile : null;
-  const data = usePropertyData();
+  const isAdmin = profile?.role === 'school_admin' || profile?.role === 'developer';
+  const data = usePropertyData(profile ? { uid: profile.uid, isAdmin } : null);
   const list = usePropertyList(data.items);
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get('tab') === 'settings' ? 'settings' : 'items';
+  const tab: Tab = isAdmin && params.get('tab') === 'settings' ? 'settings' : 'items';
 
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   // Dialogs hold an id, so they always show the live copy of the item.
   const [openSteps, setOpenSteps] = useState<Partial<Record<Step, string>>>({});
@@ -118,7 +124,7 @@ export function PropertyCustodianPage() {
   const ptrProblem = ptrGroupProblem(list.selectedItems);
 
   const itemsPanel = (
-    <section className="panel" role="tabpanel" id="panel-items" aria-labelledby="tab-items">
+    <section className="panel" {...(isAdmin ? { role: 'tabpanel', id: 'panel-items', 'aria-labelledby': 'tab-items' } : { 'aria-label': 'My property' })}>
       <div className="leave-toolbar property-toolbar">
         <label className="input-icon hr-search property-search">
           <Icon name="search" size={17} />
@@ -162,7 +168,7 @@ export function PropertyCustodianPage() {
         </div>
       )}
 
-      {selectedCount > 0 && (
+      {isAdmin && selectedCount > 0 && (
         <div className="property-bulk" role="region" aria-label="Selected items">
           <strong>{selectedCount} selected</strong>
           <button className="button button-small button-soft" type="button" onClick={() => setPrintJob({ kind: 'stickers', items: list.selectedItems, layout: 'sheet' })}>
@@ -191,7 +197,7 @@ export function PropertyCustodianPage() {
       )}
 
       {data.loading ? (
-        <p className="panel-empty"><span className="spinner spinner-small" aria-hidden="true" /> Loading the property register…</p>
+        <p className="panel-empty"><span className="spinner spinner-small" aria-hidden="true" /> {isAdmin ? 'Loading the property register…' : 'Loading your property…'}</p>
       ) : list.filtered.length ? (
         <>
           <p className="muted property-count" role="status">
@@ -201,9 +207,11 @@ export function PropertyCustodianPage() {
             <table className="property-table">
               <thead>
                 <tr>
-                  <th scope="col" className="property-check">
-                    <input type="checkbox" checked={list.allSelected} onChange={list.toggleAll} aria-label={`Select all ${list.filtered.length} matching items`} />
-                  </th>
+                  {isAdmin && (
+                    <th scope="col" className="property-check">
+                      <input type="checkbox" checked={list.allSelected} onChange={list.toggleAll} aria-label={`Select all ${list.filtered.length} matching items`} />
+                    </th>
+                  )}
                   <th scope="col">Property No.</th>
                   <th scope="col">Article</th>
                   <th scope="col">Description</th>
@@ -216,9 +224,11 @@ export function PropertyCustodianPage() {
               <tbody>
                 {list.shown.map((item) => (
                   <tr key={item.id} className={list.selected.has(item.id) ? 'is-selected' : undefined}>
-                    <td className="property-check">
-                      <input type="checkbox" checked={list.selected.has(item.id)} onChange={() => list.toggle(item.id)} aria-label={`Select ${item.propertyNo}`} />
-                    </td>
+                    {isAdmin && (
+                      <td className="property-check">
+                        <input type="checkbox" checked={list.selected.has(item.id)} onChange={() => list.toggle(item.id)} aria-label={`Select ${item.propertyNo}`} />
+                      </td>
+                    )}
                     <td className="nowrap">
                       <strong>{item.propertyNo}</strong>
                       {item.serialNo && <small className="muted leave-cell-sub">SN {item.serialNo}</small>}
@@ -236,12 +246,16 @@ export function PropertyCustodianPage() {
                         <button className="icon-button" type="button" onClick={() => open('details', item)} title="Inspect">
                           <Icon name="eye" size={17} label={`Inspect ${item.propertyNo}`} />
                         </button>
-                        <button className="icon-button" type="button" onClick={() => openForm(item)} title="Edit">
-                          <Icon name="edit" size={17} label={`Edit ${item.propertyNo}`} />
-                        </button>
-                        <button className="icon-button icon-button-danger" type="button" onClick={() => void remove(item)} title="Remove">
-                          <Icon name="trash" size={17} label={`Remove ${item.propertyNo}`} />
-                        </button>
+                        {isAdmin && (
+                          <>
+                            <button className="icon-button" type="button" onClick={() => openForm(item)} title="Edit">
+                              <Icon name="edit" size={17} label={`Edit ${item.propertyNo}`} />
+                            </button>
+                            <button className="icon-button icon-button-danger" type="button" onClick={() => void remove(item)} title="Remove">
+                              <Icon name="trash" size={17} label={`Remove ${item.propertyNo}`} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -255,7 +269,11 @@ export function PropertyCustodianPage() {
         </>
       ) : (
         <p className="panel-empty">
-          {data.items.length ? 'No items match the search and filters.' : 'The register is empty. Use “Add item” or import properties.xlsx.'}
+          {data.items.length
+            ? 'No items match the search and filters.'
+            : isAdmin
+              ? 'The register is empty. Use “Add item” or import properties.xlsx.'
+              : 'No property is issued to you. Items appear here once the property custodian issues them to your account.'}
         </p>
       )}
     </section>
@@ -264,10 +282,15 @@ export function PropertyCustodianPage() {
   const details = itemOf('details');
   return (
     <PageTemplate
-      title="Property Custodian"
-      description="Semi-expendable property: issue, return, transfer, disposal and printouts."
-      actions={(
+      title={isAdmin ? 'Property Custodian' : 'My Property'}
+      description={isAdmin
+        ? 'Semi-expendable property: issue, return, transfer, disposal and printouts.'
+        : 'Semi-expendable property issued to you, and items you returned. Ask the property custodian about any correction.'}
+      actions={isAdmin ? (
         <div className="property-page-actions">
+          <button className="button button-outline" type="button" onClick={() => setLinkOpen(true)} disabled={data.loading}>
+            <Icon name="users" size={18} /> Link to staff accounts
+          </button>
           <button className="button button-outline" type="button" onClick={() => setImportOpen(true)} disabled={data.loading}>
             <Icon name="upload" size={18} /> Import
           </button>
@@ -278,7 +301,7 @@ export function PropertyCustodianPage() {
             <Icon name="plus" size={18} /> Add item
           </button>
         </div>
-      )}
+      ) : undefined}
     >
       <div className="documents">
         {data.error && <p className="alert alert-error" role="alert"><Icon name="alert" size={18} /><span>{data.error}</span></p>}
@@ -290,6 +313,7 @@ export function PropertyCustodianPage() {
           </p>
         )}
 
+        {isAdmin && (
         <div className="tabs" role="tablist" aria-label="Property custodian sections">
           {([['items', 'Items', 'box'], ['settings', 'Print settings', 'settings']] as const).map(([id, label, icon]) => (
             <button
@@ -306,9 +330,10 @@ export function PropertyCustodianPage() {
             </button>
           ))}
         </div>
+        )}
 
         {tab === 'items' && itemsPanel}
-        {tab === 'settings' && (
+        {isAdmin && tab === 'settings' && (
           <div role="tabpanel" id="panel-settings" aria-labelledby="tab-settings">
             <PropertySettingsPanel settings={data.settings} saved={data.settingsSaved} actorUid={profile.uid} onSaved={say} />
           </div>
@@ -317,26 +342,38 @@ export function PropertyCustodianPage() {
 
       <ItemDetailsDialog
         item={details}
-        onEdit={(item) => openForm(item)}
-        onReturn={(item) => open('return', item)}
-        onTransfer={(item) => open('transfer', item)}
-        onDispose={(item) => open('dispose', item)}
-        onPrint={setPrintJob}
+        // One window at a time: Inspect gives way to the edit form or the chosen step. Teachers only view.
+        onEdit={isAdmin ? (item) => { close('details'); openForm(item); } : undefined}
+        actions={isAdmin ? {
+          onReturn: (item) => { close('details'); open('return', item); },
+          onTransfer: (item) => { close('details'); open('transfer', item); },
+          onDispose: (item) => { close('details'); open('dispose', item); },
+        } : undefined}
         onClose={() => close('details')}
       />
-      <ItemFormDialog
-        open={formOpen}
-        editing={itemOf('edit')}
-        items={data.items}
-        people={data.people}
-        actor={actor}
-        onSaved={say}
-        onClose={() => { setFormOpen(false); close('edit'); }}
-      />
-      <ReturnDialog item={itemOf('return')} actor={actor} onSaved={say} onClose={() => close('return')} />
-      <TransferDialog item={itemOf('transfer')} people={data.people} actor={actor} onSaved={say} onClose={() => close('transfer')} />
-      <DisposeDialog item={itemOf('dispose')} actor={actor} onSaved={say} onClose={() => close('dispose')} />
-      <ImportDialog open={importOpen} items={data.items} actor={actor} onSaved={say} onClose={() => setImportOpen(false)} />
+      {isAdmin && (
+        <>
+          <ItemFormDialog
+            open={formOpen}
+            editing={itemOf('edit')}
+            items={data.items}
+            people={data.people}
+            accountIndex={data.accountIndex}
+            actor={actor}
+            onSaved={say}
+            onClose={() => { setFormOpen(false); close('edit'); }}
+            onReturn={(item) => open('return', item)}
+            onTransfer={(item) => open('transfer', item)}
+            onDispose={(item) => open('dispose', item)}
+            onPrint={setPrintJob}
+          />
+          <ReturnDialog item={itemOf('return')} actor={actor} onSaved={say} onClose={() => close('return')} />
+          <TransferDialog item={itemOf('transfer')} people={data.people} accountIndex={data.accountIndex} actor={actor} onSaved={say} onClose={() => close('transfer')} />
+          <DisposeDialog item={itemOf('dispose')} actor={actor} onSaved={say} onClose={() => close('dispose')} />
+          <ImportDialog open={importOpen} items={data.items} actor={actor} onSaved={say} onClose={() => setImportOpen(false)} />
+          <LinkHoldersDialog open={linkOpen} items={data.items} accounts={data.accounts} actor={actor} onSaved={say} onClose={() => setLinkOpen(false)} />
+        </>
+      )}
 
       {printJob && (
         <PrintLayer

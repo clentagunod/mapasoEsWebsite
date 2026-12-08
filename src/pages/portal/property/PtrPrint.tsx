@@ -8,8 +8,11 @@ interface PtrPrintProps {
   settings: PropertySettings;
 }
 
-/** Rows on the sheet (18–42); more items keep extending the table. */
-const MIN_ROWS = 25;
+/**
+ * Table rows, blank ones included. The sheet has 25 (rows 18–42), but at 5 mm each the form
+ * then runs past one Letter or A4 page, so it keeps 15. More items keep extending the table.
+ */
+const MIN_ROWS = 15;
 /** Lines under the reason, as on the sheet. */
 const REASON_LINES = 4;
 const blank = (value: string, width = '') => value || <span className={`prop-blank ${width}`} />;

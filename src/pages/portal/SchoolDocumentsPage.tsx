@@ -20,7 +20,7 @@ export type SharedDocumentKind = 'school-reports' | 'school-materials';
 
 const PAGE_COPY: Record<SharedDocumentKind, { title: string; description: string }> = {
   'school-reports': { title: 'School Reports', description: 'Submit reports to their folders and track what has been filed.' },
-  'school-materials': { title: 'School Materials', description: 'Shared teaching and school materials, organized by section.' },
+  'school-materials': { title: 'Learning Materials', description: 'Shared learning materials, organized by section.' },
 };
 
 export function SchoolDocumentsPage({ kind }: { kind: SharedDocumentKind }) {

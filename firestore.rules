@@ -11,7 +11,7 @@ rules_version = '2';
 //     leaveCardEntries/{entryId}                 admins write, owner reads
 //   documentSections | documentFolders | documentSubmissions
 //   leaveApplications/{applicationId}
-//   propertyItems/{itemId}                       admins only
+//   propertyItems/{itemId}                       admins; a teacher reads own
 //   personnel/{uid}                              admins write, owner reads
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -255,10 +255,12 @@ service cloud.firestore {
       return (!exists(path) && group == 'teacher') || (exists(path) && get(path).data.group == group);
     }
 
-    // Name as of filing, printed as (Last) (First) (Middle). Older records may lack it.
+    // Name as of filing, printed as (Last) (First) (Middle). Older records may lack it, and
+    // records filed before full middle names were kept have only the initial.
     function validNameParts(value) {
-      return value is map && value.keys().hasOnly(['firstName', 'middleInitial', 'lastName'])
+      return value is map && value.keys().hasOnly(['firstName', 'middleName', 'middleInitial', 'lastName'])
         && isText(value.firstName, 60) && isText(value.lastName, 60)
+        && (!('middleName' in value) || isText(value.middleName, 60))
         && value.middleInitial is string && value.middleInitial.matches('[^0-9 ]{0,3}');
     }
     // A staff member's own filing must carry the name parts on their account, when it has them.
@@ -266,7 +268,8 @@ service cloud.firestore {
       let own = profile();
       return !('firstName' in own) || own.firstName == ''
         || (parts.firstName == own.firstName && parts.lastName == own.lastName
-          && parts.middleInitial == own.get('middleInitial', ''));
+          && parts.middleInitial == own.get('middleInitial', '')
+          && parts.get('middleName', '') == own.get('middleName', ''));
     }
 
     function validLeaveApplication(data) {
@@ -334,17 +337,29 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------- propertyItems
-    // Semi-expendable property register (RPCSP). Administrators only. The
-    // timeline lives in `history` so each change and its entry save together.
+    // Semi-expendable property register (RPCSP). Administrators write. A teacher
+    // reads only the items linked to their account (holderUid / returnedByUid).
+    // The timeline lives in `history` so each change and its entry save together.
     function isMoney(value) { return value is number && value >= 0 && value <= 1000000000; }
     function isQty(value) { return value is number && value >= 0 && value <= 100000; }
-    // `transfer` is the last transfer as printed on the PTR; optional so items saved before it existed stay valid.
-    function validPropertyItem(data) {
+    // An account id or '' (an office or a name not linked to an account). Not looked
+    // up, so linking many items in one batch stays within the rules' read limits.
+    function isOptUid(value) { return value is string && value.matches('[A-Za-z0-9]{0,128}'); }
+    // An item is checked in groups of fields. A whole item is about 800 expressions, close to
+    // Firestore's limit of 1,000 per request (going over denies the write), so an update
+    // checks only the groups it changes. Unchanged fields passed when they were saved.
+    function validPropertyKeys(data) {
       return data.keys().hasOnly(['propertyNo', 'icsNo', 'serialNo', 'acquiredOn', 'article', 'propertyType',
-          'description', 'usefulLife', 'source', 'condition', 'quantity', 'unit', 'unitCost', 'holder', 'issuedOn',
-          'status', 'returnPurpose', 'returned', 'reissued', 'disposedQuantity', 'disposal', 'transfer', 'remarks', 'documents',
-          'history', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
-        && boundedString(data.propertyNo, 60) && isText(data.icsNo, 60) && isText(data.serialNo, 80)
+          'description', 'usefulLife', 'source', 'condition', 'quantity', 'unit', 'unitCost', 'holder', 'holderUid', 'issuedOn',
+          'status', 'returnPurpose', 'returned', 'returnedByUid', 'reissued', 'disposedQuantity', 'disposal', 'transfer', 'remarks', 'documents',
+          'history', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy']);
+    }
+    function propertyDetailKeys() {
+      return ['propertyNo', 'icsNo', 'serialNo', 'acquiredOn', 'article', 'propertyType', 'description', 'usefulLife',
+        'source', 'condition', 'quantity', 'unit', 'unitCost', 'remarks', 'documents'];
+    }
+    function validPropertyDetails(data) {
+      return boundedString(data.propertyNo, 60) && isText(data.icsNo, 60) && isText(data.serialNo, 80)
         && isOptDay(data.acquiredOn)
         && boundedString(data.article, 120) && isText(data.propertyType, 120)
         && isText(data.description, 300) && isText(data.usefulLife, 40)
@@ -353,41 +368,82 @@ service cloud.firestore {
         && data.condition in ['Serviceable', 'Needs Repair', 'Unserviceable']
         && isQty(data.quantity) && data.quantity >= 1
         && isText(data.unit, 20) && isMoney(data.unitCost)
-        && validSignatory(data.holder) && isOptDay(data.issuedOn)
+        && isText(data.remarks, 500)
+        && data.documents is map && data.documents.keys().hasOnly(['ris', 'ics', 'par'])
+        && isText(data.documents.ris, 60) && isText(data.documents.ics, 60) && isText(data.documents.par, 60);
+    }
+    function propertyHolderKeys() { return ['holder', 'holderUid', 'issuedOn', 'status', 'returnPurpose', 'returnedByUid']; }
+    function validPropertyHolder(data) {
+      return validSignatory(data.holder) && isOptDay(data.issuedOn)
+        // Optional so items saved before the account links existed stay valid.
+        && (!('holderUid' in data) || isOptUid(data.holderUid))
+        && (!('returnedByUid' in data) || isOptUid(data.returnedByUid))
         && data.status in ['issued', 'available', 'returned', 'disposed']
-        && data.returnPurpose in ['', 'disposal', 'transfer']
-        && data.returned is map && data.returned.keys().hasOnly(['date', 'quantity', 'holder', 'reason'])
+        && data.returnPurpose in ['', 'disposal', 'transfer'];
+    }
+    function validPropertyReturn(data) {
+      return data.returned is map && data.returned.keys().hasOnly(['date', 'quantity', 'holder', 'reason'])
         && isOptDay(data.returned.date) && isQty(data.returned.quantity)
         && isText(data.returned.holder, 120) && isText(data.returned.reason, 300)
         && data.reissued is map && data.reissued.keys().hasOnly(['date', 'quantity', 'holder'])
-        && isOptDay(data.reissued.date) && isQty(data.reissued.quantity) && isText(data.reissued.holder, 120)
-        && isQty(data.disposedQuantity)
+        && isOptDay(data.reissued.date) && isQty(data.reissued.quantity) && isText(data.reissued.holder, 120);
+    }
+    function validPropertyDisposal(data) {
+      return isQty(data.disposedQuantity)
         && data.disposal is map
         && data.disposal.keys().hasOnly(['date', 'method', 'transferredTo', 'appraisedValue', 'orNo', 'orDate', 'amount'])
         && isOptDay(data.disposal.date)
         && data.disposal.method in ['', 'Destroyed', 'Sold at private sale', 'Sold at public auction', 'Transferred without cost']
         && isText(data.disposal.transferredTo, 160) && isMoney(data.disposal.appraisedValue)
-        && isText(data.disposal.orNo, 40) && isOptDay(data.disposal.orDate) && isMoney(data.disposal.amount)
-        && (!('transfer' in data) || (data.transfer is map
-          && data.transfer.keys().hasOnly(['ptrNo', 'date', 'type', 'typeOther', 'reason', 'from', 'to', 'condition'])
-          && isText(data.transfer.ptrNo, 60) && isOptDay(data.transfer.date)
-          && data.transfer.type in ['', 'Donation', 'Reassignment', 'Relocate', 'Others']
-          && isText(data.transfer.typeOther, 120) && isText(data.transfer.reason, 500)
-          && validSignatory(data.transfer.from) && validSignatory(data.transfer.to)
-          && data.transfer.condition in ['', 'Serviceable', 'Needs Repair', 'Unserviceable']))
-        && isText(data.remarks, 500)
-        && data.documents is map && data.documents.keys().hasOnly(['ris', 'ics', 'par'])
-        && isText(data.documents.ris, 60) && isText(data.documents.ics, 60) && isText(data.documents.par, 60)
-        && data.history is list && data.history.size() <= 200
+        && isText(data.disposal.orNo, 40) && isOptDay(data.disposal.orDate) && isMoney(data.disposal.amount);
+    }
+    // `transfer` is the last transfer as printed on the PTR; optional so items saved before it existed stay valid.
+    function validPropertyTransfer(data) {
+      return !('transfer' in data) || (data.transfer is map
+        && data.transfer.keys().hasOnly(['ptrNo', 'date', 'type', 'typeOther', 'reason', 'from', 'to', 'condition'])
+        && isText(data.transfer.ptrNo, 60) && isOptDay(data.transfer.date)
+        && data.transfer.type in ['', 'Donation', 'Reassignment', 'Relocate', 'Others']
+        && isText(data.transfer.typeOther, 120) && isText(data.transfer.reason, 500)
+        && validSignatory(data.transfer.from) && validSignatory(data.transfer.to)
+        && data.transfer.condition in ['', 'Serviceable', 'Needs Repair', 'Unserviceable']);
+    }
+    function validPropertyStamps(data) {
+      return data.history is list && data.history.size() <= 200
         && data.createdBy is string && data.createdAt is int
         && data.updatedAt is int && data.updatedBy == request.auth.uid;
     }
+    // A new item: every group.
+    function validPropertyItem(data) {
+      return validPropertyKeys(data) && validPropertyDetails(data) && validPropertyHolder(data)
+        && validPropertyReturn(data) && validPropertyDisposal(data) && validPropertyTransfer(data)
+        && validPropertyStamps(data);
+    }
+    // An update: the key list and stamps always, other groups only when one of their fields changes
+    // (a removed field counts as changed, so its group is checked and fails).
+    function validPropertyUpdate(data, changed) {
+      return validPropertyKeys(data) && validPropertyStamps(data)
+        && (!changed.hasAny(propertyDetailKeys()) || validPropertyDetails(data))
+        && (!changed.hasAny(propertyHolderKeys()) || validPropertyHolder(data))
+        && (!changed.hasAny(['returned', 'reissued']) || validPropertyReturn(data))
+        && (!changed.hasAny(['disposedQuantity', 'disposal']) || validPropertyDisposal(data))
+        && (!changed.hasAny(['transfer']) || validPropertyTransfer(data));
+    }
+
+    // A teacher's own items: issued to them now, or returned by them and not re-issued.
+    // Their queries must filter on the same fields (propertyStore.watchOwnPropertyItems).
+    // Plain field access so Firestore can prove those queries. On an item saved before the
+    // links existed, the missing field makes that side an error: read is denied unless the other side is true.
+    function isOwnProperty(data) {
+      return data.holderUid == request.auth.uid
+        || (data.returnedByUid == request.auth.uid && data.status in ['returned', 'disposed']);
+    }
 
     match /propertyItems/{itemId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() || (isStaff() && isOwnProperty(resource.data));
       allow create: if isAdmin() && validPropertyItem(request.resource.data)
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if isAdmin() && validPropertyItem(request.resource.data)
+      allow update: if isAdmin()
+        && validPropertyUpdate(request.resource.data, request.resource.data.diff(resource.data).affectedKeys())
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isAdmin();
@@ -397,7 +453,7 @@ service cloud.firestore {
     // Employment status per staff account. A missing document means Active.
     function validPersonnel(data) {
       return data.keys().hasOnly(['status', 'effectiveDate', 'note', 'updatedAt', 'updatedBy'])
-        && data.status in ['Active', 'Returned to service', 'Resigned', 'Transferred', 'Deceased']
+        && data.status in ['Active', 'Retired', 'Resigned', 'Transferred', 'Deceased']
         && isOptDay(data.effectiveDate) && isText(data.note, 300)
         && data.updatedAt is int && data.updatedBy == request.auth.uid;
     }

@@ -7,12 +7,15 @@ import {
 } from '../../../features/property/types';
 import { filterOptions, nextPropertyNo, propertyNoPrefix } from '../../../lib/propertySearch';
 import { createPropertyItem, statusForHolder, updatePropertyItem, type PropertyActor } from '../../../lib/propertyStore';
+import { resolveHolderUid, type AccountIndex } from '../../../lib/propertyHolders';
 import { cleanDraft, draftProblem } from '../../../lib/propertyValidation';
 import { schoolName } from '../../../lib/school';
 import { errorText } from '../documents/shared';
 import { useModalDialog } from '../leave/shared';
 import { HolderFields } from './HolderFields';
+import { ItemActions } from './ItemActions';
 import { auditProperty } from './propertyAudit';
+import { hasTransfer, type PropertyPrintJob } from './propertyFormat';
 import type { PropertyPerson } from './usePropertyData';
 
 interface ItemFormDialogProps {
@@ -21,9 +24,17 @@ interface ItemFormDialogProps {
   editing: PropertyItem | null;
   items: PropertyItem[];
   people: PropertyPerson[];
+  /** Staff accounts for linking the holder, or null when not loaded. */
+  accountIndex: AccountIndex | null;
   actor: PropertyActor;
   onSaved: (message: string) => void;
   onClose: () => void;
+  /** Workflow steps for an existing item. The form closes first, since each step saves the item itself. */
+  onReturn: (item: PropertyItem) => void;
+  onTransfer: (item: PropertyItem) => void;
+  onDispose: (item: PropertyItem) => void;
+  /** Printouts open over the form. */
+  onPrint: (job: PropertyPrintJob) => void;
 }
 
 function draftOf(item: PropertyItem): PropertyDraft {
@@ -31,11 +42,18 @@ function draftOf(item: PropertyItem): PropertyDraft {
   return draft;
 }
 
-/** Adds an item to the register or edits one. Returns, transfers and disposals have their own dialogs. */
-export function ItemFormDialog({ open, editing, items, people, actor, onSaved, onClose }: ItemFormDialogProps) {
+/**
+ * Adds an item to the register or edits one. When editing, it also holds the item's
+ * actions (return, transfer, disposal) and printouts; those steps have their own dialogs.
+ */
+export function ItemFormDialog({
+  open, editing, items, people, accountIndex, actor, onSaved, onClose, onReturn, onTransfer, onDispose, onPrint,
+}: ItemFormDialogProps) {
   const dialog = useModalDialog(open);
   const ids = useId();
   const [draft, setDraft] = useState<PropertyDraft>(blankPropertyDraft);
+  /** The draft as opened, to tell whether anything was typed. */
+  const [opened, setOpened] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +65,11 @@ export function ItemFormDialog({ open, editing, items, people, actor, onSaved, o
   useEffect(() => {
     if (!open) return;
     setError('');
-    if (editing) { setDraft(draftOf(editing)); return; }
+    if (editing) {
+      const start = draftOf(editing);
+      setDraft(start); setOpened(JSON.stringify(start));
+      return;
+    }
     const propertyNo = nextPropertyNo(items, propertyNoPrefix(schoolName, config.school.id));
     setDraft({ ...blankPropertyDraft(), propertyNo, icsNo: propertyNo });
     // Only when the dialog opens, so live updates don't reset what is typed.
@@ -57,10 +79,23 @@ export function ItemFormDialog({ open, editing, items, people, actor, onSaved, o
   // Returned and disposed items change holder through their own steps.
   const holderEditable = !editing || editing.status === 'issued' || editing.status === 'available';
 
+  /**
+   * Starts a return, transfer or disposal. The form closes first: those steps save the
+   * item's status, and saving this form afterwards would put the old status back.
+   */
+  function startStep(step: (item: PropertyItem) => void) {
+    if (!editing) return;
+    if (JSON.stringify(draft) !== opened && !window.confirm('Discard your unsaved changes to this item?')) return;
+    onClose();
+    step(editing);
+  }
+
   async function submit() {
     const clean = cleanDraft(draft);
     if (holderEditable) clean.status = statusForHolder(clean.holder);
     if (!clean.icsNo) clean.icsNo = clean.propertyNo;
+    // Link the holder to their staff account so they can see the item. An unchanged name keeps its link.
+    clean.holderUid = resolveHolderUid(accountIndex, clean.holder.name, { name: editing?.holder.name ?? '', uid: editing?.holderUid ?? '' });
     const problem = draftProblem(clean, items, editing?.id);
     if (problem) { setError(problem); return; }
     setBusy(true); setError('');
@@ -98,6 +133,33 @@ export function ItemFormDialog({ open, editing, items, people, actor, onSaved, o
         </header>
         <div className="modal-body">
           {error && <p className="alert alert-error" role="alert"><Icon name="alert" size={18} /><span>{error}</span></p>}
+
+          {editing && (
+            <>
+              <ItemActions item={editing} onReturn={() => startStep(onReturn)} onTransfer={() => startStep(onTransfer)} onDispose={() => startStep(onDispose)} />
+              <div className="property-actions" role="group" aria-label="Printouts">
+                <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ris', item: editing })} disabled={editing.status === 'disposed'}>
+                  <Icon name="printer" size={16} /> RIS
+                </button>
+                <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ics', item: editing })} disabled={editing.status === 'disposed'}>
+                  <Icon name="printer" size={16} /> ICS
+                </button>
+                <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'stickers', items: [editing], layout: 'single' })} disabled={editing.status === 'disposed'}>
+                  <Icon name="tag" size={16} /> Sticker
+                </button>
+                {hasTransfer(editing) && (
+                  <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ptr', items: [editing] })}>
+                    <Icon name="printer" size={16} /> Transfer report (PTR)
+                  </button>
+                )}
+                {editing.status === 'disposed' && (
+                  <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'wmr', items: [editing] })}>
+                    <Icon name="printer" size={16} /> Disposal report (WMR)
+                  </button>
+                )}
+              </div>
+            </>
+          )}
 
           <fieldset className="form-section">
             <legend>Reference</legend>
@@ -176,14 +238,14 @@ export function ItemFormDialog({ open, editing, items, people, actor, onSaved, o
           {holderEditable ? (
             <fieldset className="form-section">
               <legend>Issued to</legend>
-              <HolderFields value={draft.holder} people={people} onChange={(holder) => set('holder', holder)} />
+              <HolderFields value={draft.holder} people={people} accountIndex={accountIndex} onChange={(holder) => set('holder', holder)} />
               <label className="field">
                 <span>Date issued</span>
                 <input type="date" value={draft.issuedOn} onChange={(event) => set('issuedOn', event.target.value)} />
               </label>
             </fieldset>
           ) : (
-            <p className="alert alert-info"><Icon name="info" size={18} /><span>This item is {editing?.status}. Use the steps in its details to transfer or dispose of it.</span></p>
+            <p className="alert alert-info"><Icon name="info" size={18} /><span>This item is {editing?.status}. Use the actions at the top of this form to transfer or dispose of it.</span></p>
           )}
 
           <fieldset className="form-section">

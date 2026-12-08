@@ -25,7 +25,7 @@ const allStaff: UserRole[] = ['school_admin', 'teacher', 'developer'];
 export const portalPages: PortalPage[] = [
   { path: '', label: 'Dashboard', description: 'Overview of school records and recent activity.', icon: 'grid', roles: allStaff },
   { path: 'school-reports', label: 'School Reports', description: 'Submit and manage school reports.', icon: 'reports', roles: allStaff },
-  { path: 'school-materials', label: 'School Materials', description: 'Shared teaching and school materials.', icon: 'book', roles: allStaff },
+  { path: 'school-materials', label: 'Learning Materials', description: 'Shared learning materials, organized by section.', icon: 'book', roles: allStaff },
   {
     path: 'hr-matters', label: 'HR Matters', description: 'Personnel records and leave management.', icon: 'users', roles: allStaff,
     children: [
@@ -33,7 +33,8 @@ export const portalPages: PortalPage[] = [
       { path: 'hr-matters/leave-management', label: 'Leave Management', description: 'Leave applications and leave cards.', icon: 'calendar', roles: allStaff },
     ],
   },
-  { path: 'property-custodian', label: 'Property Custodian', description: 'School property records.', icon: 'box', roles: ['school_admin', 'developer'] },
+  // Teachers get a view-only list of the items linked to their account (firestore.rules limits what they read).
+  { path: 'property-custodian', label: 'Property Custodian', description: 'School property records.', icon: 'box', roles: ['school_admin', 'teacher', 'developer'] },
   { path: 'settings', label: 'Settings', description: 'Your account and portal access.', icon: 'settings', utility: true, roles: allStaff },
   { path: 'feedback', label: 'Feedback', description: 'Help us improve the staff portal.', icon: 'message', utility: true, roles: allStaff },
 ];

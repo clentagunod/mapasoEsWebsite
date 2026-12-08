@@ -21,7 +21,9 @@ export function auditProperty(action: AuditAction, id: string, item: Summary, pr
   });
 }
 
-/** One entry for a whole import or bulk removal, with the count. */
-export function auditPropertyBatch(action: 'PROPERTY_IMPORT' | 'PROPERTY_DELETE', count: number) {
-  void recordAuditEvent(action, { sheet: 'propertyItems', newValue: { count, status: action === 'PROPERTY_DELETE' ? 'deleted' : 'imported' } });
+const BATCH_STATUS = { PROPERTY_IMPORT: 'imported', PROPERTY_DELETE: 'deleted', PROPERTY_UPDATE: 'linked to staff accounts' } as const;
+
+/** One entry for a whole import, bulk removal or account linking, with the count. */
+export function auditPropertyBatch(action: keyof typeof BATCH_STATUS, count: number) {
+  void recordAuditEvent(action, { sheet: 'propertyItems', newValue: { count, status: BATCH_STATUS[action] } });
 }

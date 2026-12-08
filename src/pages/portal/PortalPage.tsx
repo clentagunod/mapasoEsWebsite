@@ -74,7 +74,7 @@ function DashboardContent({ profile }: { profile: UserProfile }) {
       <section className="dashboard-section" aria-labelledby="tracker-title">
         <div className="section-title">
           <h2 id="tracker-title">Submission tracker</h2>
-          <p>School reports and materials activity across all folders.</p>
+          <p>School reports and learning materials activity across all folders.</p>
         </div>
         <SubmissionTracker />
       </section>

@@ -1217,14 +1217,15 @@ code { padding: 0.1em 0.35em; border-radius: 4px; background: var(--tint); font-
 .prop-ptr-types li { display: flex; align-items: center; gap: 2mm; }
 .prop-check { display: inline-grid; flex: none; place-items: center; width: 4mm; height: 4mm; border: 1px solid var(--print-ink); font-size: 9pt; font-weight: 700; line-height: 1; }
 .prop-ptr-specify { display: inline-block; min-width: 30mm; border-bottom: 1px solid var(--print-ink); font-weight: 700; }
-.prop-ptr-table th, .prop-ptr-table td { padding: 1mm 1.5mm; }
+/* Tighter rows than the other forms so the PTR fits on one page (see MIN_ROWS in PtrPrint.tsx). */
+.prop-ptr-table th, .prop-ptr-table td { padding: 0.6mm 1.5mm; }
 .prop-ptr-reason { padding: 1.5mm 2mm 3mm; break-inside: avoid; }
-.prop-ptr-line { min-height: 5.5mm; margin-inline: 6mm !important; border-bottom: 1px solid var(--print-ink); text-align: center; }
+.prop-ptr-line { min-height: 5mm; margin-inline: 6mm !important; border-bottom: 1px solid var(--print-ink); text-align: center; }
 .prop-ptr-signs { width: 100%; border: 1.5px solid var(--print-ink); border-collapse: separate; border-spacing: 3mm 0; table-layout: fixed; break-inside: avoid; }
 .prop-ptr-signs th, .prop-ptr-signs td { padding: 1mm 2mm; text-align: left; vertical-align: bottom; }
 .prop-ptr-signs thead th { padding-top: 2mm; }
 .prop-ptr-signs td { border-bottom: 1px solid var(--print-ink); text-align: center; }
-.prop-ptr-sign-space th, .prop-ptr-sign-space td { height: 9mm; }
+.prop-ptr-sign-space th, .prop-ptr-sign-space td { height: 8mm; }
 .prop-ptr-signs .prop-ptr-spacer td { height: 2mm; padding: 0; border: 0; }
 /* 95 × 55 mm stickers: two across and up to five down on A4 or Letter. */
 .prop-stickers { display: grid; grid-template-columns: repeat(auto-fill, 95mm); gap: 3mm; }

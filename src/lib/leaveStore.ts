@@ -39,7 +39,10 @@ function pick<T extends string>(value: unknown, options: readonly T[], fallback:
 
 function toNameParts(value: unknown, fallbackName: string): NameParts {
   const parts = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-  const result = { firstName: text(parts.firstName), middleInitial: text(parts.middleInitial), lastName: text(parts.lastName) };
+  // Applications filed before full middle names were kept have only the initial.
+  const result = {
+    firstName: text(parts.firstName), middleName: text(parts.middleName), middleInitial: text(parts.middleInitial), lastName: text(parts.lastName),
+  };
   return result.firstName || result.lastName ? result : guessNameParts(fallbackName);
 }
 

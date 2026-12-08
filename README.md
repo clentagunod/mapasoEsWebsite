@@ -7,7 +7,7 @@ Public website and staff portal for Mapaso Elementary School. The site is built 
 - Public school website with a publication banner, About pages, and a directory of related websites
 - Homepage "Latest news" that updates automatically from the school's Facebook page ([FACEBOOK-SETUP.md](FACEBOOK-SETUP.md))
 - Staff portal with Firebase Authentication and three roles: `school_admin`, `teacher`, `developer`
-- School Reports, School Materials, and HR Matters document workspaces backed by Google Drive
+- School Reports, Learning Materials, and HR Matters document workspaces backed by Google Drive
 - Upload tracking dashboard fed by real-time Firestore data
 - Account management, audit logging, and a feedback form, served by Google Apps Script backends
 - Firebase is loaded only on the login and portal routes

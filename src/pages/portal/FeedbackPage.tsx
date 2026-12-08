@@ -4,7 +4,7 @@ import { PageTemplate } from '../../components/ui/PageTemplate';
 import { auth } from '../../lib/firebase';
 import { callAppsScript } from '../../lib/gasTransport';
 
-const TOPICS = ['School Reports', 'School Materials', 'HR Matters', 'Account access', 'Other'];
+const TOPICS = ['School Reports', 'Learning Materials', 'HR Matters', 'Account access', 'Other'];
 const RATINGS = [
   { value: 5, label: 'Excellent' },
   { value: 4, label: 'Good' },

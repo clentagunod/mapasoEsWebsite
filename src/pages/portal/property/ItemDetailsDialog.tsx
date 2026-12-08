@@ -2,23 +2,23 @@ import type { ReactNode } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import { disposalText, transferTypeText, type PropertyItem } from '../../../features/property/types';
 import { useModalDialog } from '../leave/shared';
+import { ItemActions, type ItemActionHandlers } from './ItemActions';
 import { PropertyTimeline } from './PropertyTimeline';
 import { PropertyTag } from './PropertyTag';
-import { dayText, hasTransfer, itemTitle, money, type PropertyPrintJob } from './propertyFormat';
+import { dayText, hasTransfer, itemTitle, money } from './propertyFormat';
 
 interface ItemDetailsDialogProps {
   /** null closes the dialog. */
   item: PropertyItem | null;
-  onEdit: (item: PropertyItem) => void;
-  onReturn: (item: PropertyItem) => void;
-  onTransfer: (item: PropertyItem) => void;
-  onDispose: (item: PropertyItem) => void;
-  onPrint: (job: PropertyPrintJob) => void;
+  /** Opens the edit form, which also holds the printouts. Left out for view-only (teachers). */
+  onEdit?: (item: PropertyItem) => void;
+  /** The return workflow steps (return, transfer, disposal). Left out for view-only (teachers). */
+  actions?: ItemActionHandlers;
   onClose: () => void;
 }
 
-/** Everything about one item: its fields, the next step in the return workflow, printouts and history. */
-export function ItemDetailsDialog({ item, onEdit, onReturn, onTransfer, onDispose, onPrint, onClose }: ItemDetailsDialogProps) {
+/** One item's fields, where it is in the return workflow, its next steps (admins) and its history. */
+export function ItemDetailsDialog({ item, onEdit, actions, onClose }: ItemDetailsDialogProps) {
   const open = Boolean(item);
   const dialog = useModalDialog(open);
   const latest = item?.history[item.history.length - 1];
@@ -41,57 +41,19 @@ export function ItemDetailsDialog({ item, onEdit, onReturn, onTransfer, onDispos
             <button className="icon-button" type="button" onClick={onClose}><Icon name="close" label="Close" /></button>
           </header>
           <div className="modal-body">
-            {latest?.type === 'transferred' && item.status === 'issued' && (
-              <p className="alert alert-info"><Icon name="tag" size={18} /><span>Transferred to {item.holder.name}. Print the Property Transfer Report (PTR), a new sticker and the ICS for the new holder.</span></p>
+            {onEdit && latest?.type === 'transferred' && item.status === 'issued' && (
+              <p className="alert alert-info"><Icon name="tag" size={18} /><span>Transferred to {item.holder.name}. Open Edit to print the Property Transfer Report (PTR), a new sticker and the ICS for the new holder.</span></p>
             )}
             {item.status === 'returned' && (
               <p className="alert alert-warning">
                 <Icon name="undo" size={18} />
                 <span>
                   Returned by {item.returned.holder || 'the accountable person'} on {dayText(item.returned.date)}
-                  {item.returnPurpose ? ` for ${item.returnPurpose}` : ''}. {item.returnPurpose === 'transfer' ? 'Transfer it to its new holder.' : item.returnPurpose === 'disposal' ? 'Edit it for disposal.' : 'Transfer it or edit it for disposal.'}
+                  {item.returnPurpose ? ` for ${item.returnPurpose}` : ''}. {!actions ? 'It is with the property custodian.' : item.returnPurpose === 'transfer' ? 'Transfer it to its new holder.' : item.returnPurpose === 'disposal' ? 'Edit it for disposal.' : 'Transfer it or edit it for disposal.'}
                 </span>
               </p>
             )}
-
-            <div className="property-actions" role="group" aria-label="Actions for this item">
-              {item.status === 'issued' && (
-                <button className="button button-small" type="button" onClick={() => onReturn(item)}><Icon name="undo" size={16} /> Return to custodian</button>
-              )}
-              {(item.status === 'available' || item.status === 'returned') && (
-                <button className={item.returnPurpose === 'disposal' ? 'button button-small button-outline' : 'button button-small'} type="button" onClick={() => onTransfer(item)}>
-                  <Icon name="transfer" size={16} /> {item.status === 'available' ? 'Issue' : 'Transfer'}
-                </button>
-              )}
-              {item.status === 'returned' && (
-                <button className={item.returnPurpose === 'disposal' ? 'button button-small' : 'button button-small button-outline'} type="button" onClick={() => onDispose(item)}>
-                  <Icon name="trash" size={16} /> Edit for disposal
-                </button>
-              )}
-              <button className="button button-small button-outline" type="button" onClick={() => onEdit(item)}><Icon name="edit" size={16} /> Edit</button>
-            </div>
-
-            <div className="property-actions" role="group" aria-label="Printouts">
-              <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ris', item })} disabled={item.status === 'disposed'}>
-                <Icon name="printer" size={16} /> RIS
-              </button>
-              <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ics', item })} disabled={item.status === 'disposed'}>
-                <Icon name="printer" size={16} /> ICS
-              </button>
-              <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'stickers', items: [item], layout: 'single' })} disabled={item.status === 'disposed'}>
-                <Icon name="tag" size={16} /> Sticker
-              </button>
-              {hasTransfer(item) && (
-                <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'ptr', items: [item] })}>
-                  <Icon name="printer" size={16} /> Transfer report (PTR)
-                </button>
-              )}
-              {item.status === 'disposed' && (
-                <button className="button button-small button-soft" type="button" onClick={() => onPrint({ kind: 'wmr', items: [item] })}>
-                  <Icon name="printer" size={16} /> Disposal report (WMR)
-                </button>
-              )}
-            </div>
+            {actions && <ItemActions item={item} {...actions} />}
 
             <dl className="property-fields">
               {field('Property No.', item.propertyNo)}
@@ -123,6 +85,10 @@ export function ItemDetailsDialog({ item, onEdit, onReturn, onTransfer, onDispos
               <PropertyTimeline events={item.history} />
             </section>
           </div>
+          <footer className="modal-footer">
+            <button className="button button-outline" type="button" onClick={onClose}>Close</button>
+            {onEdit && <button className="button" type="button" onClick={() => onEdit(item)}><Icon name="edit" size={16} /> Edit</button>}
+          </footer>
         </div>
       )}
     </dialog>

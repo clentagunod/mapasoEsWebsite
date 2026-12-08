@@ -5,6 +5,7 @@ import {
   type Holder, type PropertyCondition, type PropertyItem, type TransferType,
 } from '../../../features/property/types';
 import { today } from '../../../lib/leaveCredits';
+import { resolveHolderUid, type AccountIndex } from '../../../lib/propertyHolders';
 import { transferPropertyItem, type PropertyActor } from '../../../lib/propertyStore';
 import { errorText } from '../documents/shared';
 import { useModalDialog } from '../leave/shared';
@@ -15,6 +16,8 @@ import type { PropertyPerson } from './usePropertyData';
 interface TransferDialogProps {
   item: PropertyItem | null;
   people: PropertyPerson[];
+  /** Staff accounts for linking the new holder, or null when not loaded. */
+  accountIndex: AccountIndex | null;
   actor: PropertyActor;
   /** Called with the saved item's id, so the page can offer the new sticker. */
   onSaved: (message: string, itemId: string) => void;
@@ -33,7 +36,7 @@ const cleanHolder = (value: Holder): Holder => ({
  * Issues a stocked item, or transfers a returned one, to a new accountable person. The property
  * number stays the same. A transfer also records the Property Transfer Report (PTR) details.
  */
-export function TransferDialog({ item, people, actor, onSaved, onClose }: TransferDialogProps) {
+export function TransferDialog({ item, people, accountIndex, actor, onSaved, onClose }: TransferDialogProps) {
   const open = Boolean(item);
   const dialog = useModalDialog(open);
   const [holder, setHolder] = useState<Holder>(emptyHolder);
@@ -73,6 +76,8 @@ export function TransferDialog({ item, people, actor, onSaved, onClose }: Transf
     try {
       await transferPropertyItem(item, {
         date, holder: to, condition, note: note.trim().slice(0, 200),
+        // Re-issuing to the same holder keeps their link; anyone else is matched to an account.
+        holderUid: resolveHolderUid(accountIndex, to.name, { name: item.holder.name, uid: item.holderUid }),
         report: transfer ? {
           ptrNo: ptrNo.trim().slice(0, 60), type, typeOther: type === 'Others' ? typeOther.trim().slice(0, 120) : '',
           reason: reason.trim().slice(0, 500), from: released,
@@ -81,8 +86,8 @@ export function TransferDialog({ item, people, actor, onSaved, onClose }: Transf
       auditProperty('PROPERTY_TRANSFER', item.id, { ...item, status: 'issued', condition, holder: to }, item);
       onSaved(
         transfer
-          ? `${item.propertyNo} transferred to ${to.name}. Print the PTR, a new sticker and the ICS from its details.`
-          : `${item.propertyNo} issued to ${to.name}. Print the sticker and ICS from its details.`,
+          ? `${item.propertyNo} transferred to ${to.name}. Print the PTR, a new sticker and the ICS from Edit.`
+          : `${item.propertyNo} issued to ${to.name}. Print the sticker and ICS from Edit.`,
         item.id,
       );
       onClose();
@@ -109,12 +114,12 @@ export function TransferDialog({ item, people, actor, onSaved, onClose }: Transf
           {transfer && (
             <fieldset className="form-section">
               <legend>From (released/issued by)</legend>
-              <HolderFields value={from} people={people} onChange={setFrom} nameLabel="Accountable officer/agency" required />
+              <HolderFields value={from} people={people} accountIndex={accountIndex} onChange={setFrom} nameLabel="Accountable officer/agency" required />
             </fieldset>
           )}
           <fieldset className="form-section">
             <legend>{transfer ? 'To (received by)' : 'Issued to'}</legend>
-            <HolderFields value={holder} people={people} onChange={setHolder} nameLabel="New accountable person" required />
+            <HolderFields value={holder} people={people} accountIndex={accountIndex} onChange={setHolder} nameLabel="New accountable person" required />
           </fieldset>
           <div className="form-grid">
             <label className="field">

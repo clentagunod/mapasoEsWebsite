@@ -35,7 +35,7 @@ type Person = ManagedUser | UserProfile;
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase() || '?';
 
 const STATUS_TAG: Record<EmploymentStatus, string> = {
-  Active: 'tag tag-success', 'Returned to service': 'tag tag-accent', Resigned: 'tag tag-muted', Transferred: 'tag tag-muted', Deceased: 'tag tag-muted',
+  Active: 'tag tag-success', Retired: 'tag tag-muted', Resigned: 'tag tag-muted', Transferred: 'tag tag-muted', Deceased: 'tag tag-muted',
 };
 
 function StatusTag({ record }: { record: PersonnelRecord }) {

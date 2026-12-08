@@ -318,7 +318,7 @@ function manageFirebaseUser_(auth, mode, body) {
   const now = new Date().toISOString();
   const profile = {
     email: email, username: username, displayName: username,
-    firstName: name.firstName, middleInitial: name.middleInitial, lastName: name.lastName, role: role,
+    firstName: name.firstName, middleName: name.middleName, middleInitial: name.middleInitial, lastName: name.lastName, role: role,
     photoURL: photoURL, position: position, salary: salary, advisory: advisory, designation: designation,
     updatedAt: now,
   };
@@ -350,25 +350,37 @@ function appendUserAuditSafely_(auth, action, event) {
   }
 }
 
-// Same rules as src/lib/personName.ts. The full name is "First M. Last".
-// Requests without name parts (an older portal build) fall back to username
-// and clear the parts, so they never disagree with displayName.
+// Same rules as src/lib/personName.ts. The full name is "First M. Last", with the
+// initial taken from the full middle name. Requests without name parts (an older
+// portal build) fall back to username and clear the parts, so they never disagree
+// with displayName. Builds that send only middleInitial keep working.
 function userNameParts_(input) {
   const collapse = function (value, max) { return auditText_(value, 200).replace(/\s+/g, " ").slice(0, max).trim(); };
+  const toInitial = function (value) { return value.replace(/[^\p{L}]/gu, "").toUpperCase().slice(0, 3); };
   const firstName = collapse(input.firstName, 60);
   const lastName = collapse(input.lastName, 60);
   if (!firstName && !lastName) {
-    return { fullName: collapse(input.username, 100), firstName: "", middleInitial: "", lastName: "" };
+    return { fullName: collapse(input.username, 100), firstName: "", middleName: "", middleInitial: "", lastName: "" };
   }
   const valid = /^[\p{L}][\p{L}\p{M} .'’-]*$/u;
   if (!firstName || !lastName) throw new Error("Enter the first and last name.");
   if (!valid.test(firstName) || !valid.test(lastName))
     throw new Error("Names can contain only letters, spaces, periods, hyphens and apostrophes.");
-  const rawInitial = auditText_(input.middleInitial, 10);
-  if (/[^\p{L}.\s]/u.test(rawInitial)) throw new Error("The middle initial can contain only letters.");
-  const middleInitial = rawInitial.replace(/[^\p{L}]/gu, "").toUpperCase().slice(0, 3);
+  let middle = collapse(input.middleName, 60);
+  // "D", "D.", "MA." or "D.P." is an initial only, not a middle name.
+  const initialOnly = /^(\p{L}|\p{L}{1,3}\.|(\p{L}\.){1,3})$/u.test(middle);
+  let middleInitial;
+  if (middle && !initialOnly) {
+    if (!valid.test(middle)) throw new Error("Names can contain only letters, spaces, periods, hyphens and apostrophes.");
+    middleInitial = toInitial(middle.split(" ").map(function (word) { return word.replace(/[^\p{L}]/gu, "").charAt(0); }).join(""));
+  } else {
+    const rawInitial = middle || auditText_(input.middleInitial, 10);
+    if (/[^\p{L}.\s]/u.test(rawInitial)) throw new Error("The middle initial can contain only letters.");
+    middleInitial = toInitial(rawInitial);
+    middle = "";
+  }
   const fullName = [firstName, middleInitial ? middleInitial + "." : "", lastName].filter(Boolean).join(" ");
-  return { fullName: fullName.slice(0, 100), firstName: firstName, middleInitial: middleInitial, lastName: lastName };
+  return { fullName: fullName.slice(0, 100), firstName: firstName, middleName: middle, middleInitial: middleInitial, lastName: lastName };
 }
 
 function requireManager_(auth) {

@@ -8,7 +8,7 @@ import {
 import { usePortalPreferences } from '../../lib/usePortalPreferences';
 
 const TRACKED_KINDS: DocumentKind[] = ['school-reports', 'school-materials'];
-const kindLabel = (kind: DocumentKind) => (kind === 'school-reports' ? 'School reports' : 'School materials');
+const kindLabel = (kind: DocumentKind) => (kind === 'school-reports' ? 'School reports' : 'Learning materials');
 
 /** Replaces one kind's rows in a combined list, so each live query can update independently. */
 const mergeKind = <T extends { kind: DocumentKind }>(kind: DocumentKind, rows: T[]) => (current: T[]) =>

@@ -8,11 +8,13 @@ import type { SessionActivity, UserRole } from '../../features/auth/types';
 import { listManagedUsers, manageUser, updateOwnUsername, type ManagedUser, type UserInput } from '../../lib/adminService';
 import { recordAuditEvent } from '../../lib/auditService';
 import { auth } from '../../lib/firebase';
-import { MIDDLE_INITIAL_MAX, NAME_PART_MAX, composeFullName, guessNameParts, nameError } from '../../lib/personName';
+import { NAME_PART_MAX, cleanNameParts, composeFullName, guessNameParts, middleNameField, nameError, type NameParts } from '../../lib/personName';
 import { watchSessions } from '../../lib/userStore';
 import { PreferencesPanel } from './PreferencesPanel';
 
-const blank: UserInput = { firstName: '', middleInitial: '', lastName: '', email: '', role: 'teacher', designation: [''] };
+const blank: UserInput = { firstName: '', middleName: '', middleInitial: '', lastName: '', email: '', role: 'teacher', designation: [''] };
+/** The form edits the middle name field only; the initial is worked out from it on save. */
+const editableName = (parts: NameParts): NameParts => ({ ...parts, middleName: middleNameField(parts), middleInitial: '' });
 const isPrivileged = (role?: UserRole) => role === 'school_admin' || role === 'developer';
 const roleName = (role: UserRole) => (role === 'school_admin' ? 'Admin' : role === 'developer' ? 'Developer' : 'Teacher');
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
@@ -87,11 +89,11 @@ function UserEditor({ open, editing, draft, setDraft, canAssignDeveloper, error,
                   />
                 </label>
                 <label className="field">
-                  <span>Middle initial <small>Optional</small></span>
+                  <span>Middle name <small>Optional</small></span>
                   <input
-                    value={draft.middleInitial}
-                    onChange={(e) => setDraft({ ...draft, middleInitial: e.target.value })}
-                    maxLength={MIDDLE_INITIAL_MAX + 1}
+                    value={draft.middleName}
+                    onChange={(e) => setDraft({ ...draft, middleName: e.target.value })}
+                    maxLength={NAME_PART_MAX}
                     autoComplete="off"
                   />
                 </label>
@@ -106,6 +108,9 @@ function UserEditor({ open, editing, draft, setDraft, canAssignDeveloper, error,
                   />
                 </label>
               </div>
+              {editing?.nameParts && !editing.nameParts.middleName && editing.nameParts.middleInitial && (
+                <p className="field-hint">This account has only a middle initial. Enter the full middle name so it prints on forms such as the leave application.</p>
+              )}
               {editing && !editing.nameParts && (
                 <p className="field-hint">This account was saved with one full name, so it was split automatically. Check each part before saving.</p>
               )}
@@ -270,7 +275,7 @@ export function SettingsPage() {
     setEditing(user ?? null);
     setEditorError(''); setBanner(null);
     setDraft(user
-      ? { uid: user.uid, ...(user.nameParts ?? guessNameParts(user.displayName)), email: user.email, role: user.role, photoURL: user.photoURL ?? '', position: user.position ?? '', salary: user.salary ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
+      ? { uid: user.uid, ...editableName(user.nameParts ?? guessNameParts(user.displayName)), email: user.email, role: user.role, photoURL: user.photoURL ?? '', position: user.position ?? '', salary: user.salary ?? '', advisory: user.advisory ?? '', designation: user.designation?.length ? [...user.designation] : [''] }
       : { ...blank, designation: [''] });
     setEditorOpen(true);
   }
@@ -283,7 +288,7 @@ export function SettingsPage() {
     const problem = nameError(draft);
     if (problem) { setEditorError(problem); return; }
     const name = composeFullName(draft);
-    const payload = { ...draft, email: draft.email.trim(), designation: draft.designation.map((item) => item.trim()).filter(Boolean) };
+    const payload = { ...draft, ...cleanNameParts(draft), email: draft.email.trim(), designation: draft.designation.map((item) => item.trim()).filter(Boolean) };
     setBusy(true); setEditorError('');
     try {
       const result = await manageUser(wasEditing ? 'updateUser' : 'createUser', payload) as { auditWarning?: string } | undefined;

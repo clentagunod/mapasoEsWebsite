@@ -91,7 +91,7 @@ function feedbackSheet_() {
 }
 
 function validateFeedback_(body) {
-  const topics = ["School Reports", "School Materials", "HR Matters", "Account access", "Other"];
+  const topics = ["School Reports", "Learning Materials", "HR Matters", "Account access", "Other"];
   const topic = String(body.topic || "").trim();
   const rating = Number(body.rating);
   const message = String(body.message || "").trim();
